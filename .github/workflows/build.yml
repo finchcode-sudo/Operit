@@ -28,7 +28,7 @@ jobs:
   build:
     name: Build Android artifacts
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 120
 
     steps:
       - name: Free disk space

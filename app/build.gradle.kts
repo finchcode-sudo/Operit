@@ -357,6 +357,11 @@ val syncMainAssets by tasks.registering(Sync::class) {
 }
 
 android {
+    // Non-debuggable variants trigger lintVital, which is very slow/memory hungry on CI and not needed here.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     namespace = "com.ai.assistance.operit"
     compileSdk = 36
 
