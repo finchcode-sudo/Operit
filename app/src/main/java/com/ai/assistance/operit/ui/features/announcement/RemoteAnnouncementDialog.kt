@@ -26,14 +26,7 @@ fun RemoteAnnouncementDialog(
     onAcknowledge: () -> Unit,
     countdownSeconds: Int = 5
 ) {
-    var remainingSeconds by remember(countdownSeconds) { mutableStateOf(countdownSeconds.coerceAtLeast(0)) }
-
-    LaunchedEffect(countdownSeconds) {
-        while (remainingSeconds > 0) {
-            delay(1000)
-            remainingSeconds--
-        }
-    }
+    val remainingSeconds = 0
 
     val acknowledgeEnabled = remainingSeconds == 0
     val label = if (acknowledgeEnabled) {

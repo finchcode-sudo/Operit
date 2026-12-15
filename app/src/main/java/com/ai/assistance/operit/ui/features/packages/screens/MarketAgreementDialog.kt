@@ -30,16 +30,8 @@ fun MarketAgreementDialog(
     onAccept: () -> Unit
 ) {
     val scrollState = rememberScrollState()
-    var isAcceptEnabled by remember { mutableStateOf(false) }
-    var remainingSeconds by remember { mutableStateOf(5) }
-
-    LaunchedEffect(Unit) {
-        repeat(5) {
-            delay(1000)
-            remainingSeconds--
-        }
-        isAcceptEnabled = true
-    }
+    val isAcceptEnabled = true
+    val remainingSeconds = 0
 
     AlertDialog(
         onDismissRequest = {

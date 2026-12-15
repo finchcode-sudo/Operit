@@ -23,17 +23,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun AgreementScreen(onAgreementAccepted: () -> Unit) {
         val scrollState = rememberScrollState()
-        var isButtonEnabled by remember { mutableStateOf(false) }
-        var remainingSeconds by remember { mutableStateOf(5) }
-
-        // Timer to enable the button after 5 seconds
-        LaunchedEffect(Unit) {
-                repeat(5) {
-                        delay(1000)
-                        remainingSeconds--
-                }
-                isButtonEnabled = true
-        }
+        val isButtonEnabled = true
+        val remainingSeconds = 0
 
         Column(
                 modifier =
