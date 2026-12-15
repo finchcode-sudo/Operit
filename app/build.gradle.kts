@@ -372,6 +372,16 @@ android {
     }
 
     signingConfigs {
+        // CI 固定签名：覆盖安装需要每次构建签名一致，不依赖 HOME/.android 的位置
+        val ciKeystore = rootProject.file("ci-debug.keystore")
+        if (ciKeystore.exists()) {
+            getByName("debug") {
+                storeFile = ciKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         val releaseKeystorePath = localProperties.getProperty("RELEASE_STORE_FILE")
         val releaseStorePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD")
         val releaseKeyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS")
