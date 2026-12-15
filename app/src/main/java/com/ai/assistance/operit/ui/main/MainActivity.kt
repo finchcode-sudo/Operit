@@ -82,7 +82,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var agreementPreferences: AgreementPreferences
     private var updateCheckPerformed = false
     private lateinit var anrMonitor: AnrMonitor
-    private lateinit var mcpRepository: MCPRepository
 
     // ======== MCP插件状态 ========
     private val pluginLoadingState = PluginLoadingState()
@@ -511,7 +510,8 @@ class MainActivity : ComponentActivity() {
         toolHandler = AIToolHandler.getInstance(this)
 
         // 初始化MCP仓库
-        mcpRepository = MCPRepository(this)
+        // MCP 配置在公共存储上，读取慢；放到后台线程预热，避免阻塞主线程
+        Thread { runCatching { MCPRepository(applicationContext) } }.start()
 
         anrMonitor = AnrMonitor(this, lifecycleScope)
 
