@@ -65,6 +65,10 @@ class ConversationService(
     companion object {
         private const val TAG = "ConversationService"
         private const val APPLY_FILE_TOOL_NAME = "apply_file"
+        /** 历史中只完整保留最近这几轮的工具结果，更早的会被压缩以节省 token。 */
+        private const val KEEP_FULL_TOOL_RESULT_TURNS = 2
+        /** 被压缩的旧工具结果最多保留的字符数。 */
+        private const val OLD_TOOL_RESULT_MAX_CHARS = 1_000
         private val fileRequestContentRegex = Regex(
             """<file-request-content\b[^>]*><!\[CDATA\[(.*?)\]\]></file-request-content>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
@@ -673,7 +677,7 @@ class ConversationService(
                     preparedHistory = preparedHistory
                 )
             )
-        return afterContext.preparedHistory
+        return pruneOldToolResultsForModel(afterContext.preparedHistory)
     }
 
     /**
@@ -685,10 +689,54 @@ class ConversationService(
         return NativeXmlSplitter.splitXmlTag(content)
     }
 
+    /**
+     * 压缩历史中较早的工具结果：只保留最近 [KEEP_FULL_TOOL_RESULT_TURNS] 轮的完整结果，
+     * 更早的每条结果只保留开头 [OLD_TOOL_RESULT_MAX_CHARS] 字符，需要时模型可重新调用工具。
+     */
+    fun pruneOldToolResultsForModel(chatHistory: List<PromptTurn>): List<PromptTurn> {
+        fun hasToolResult(turn: PromptTurn): Boolean =
+            (turn.kind == PromptTurnKind.TOOL_RESULT ||
+                turn.kind == PromptTurnKind.ASSISTANT ||
+                turn.kind == PromptTurnKind.TOOL_CALL) &&
+                ChatMarkupRegex.containsToolResultTag(turn.content)
+
+        val keepFull =
+            chatHistory.indices.filter { hasToolResult(chatHistory[it]) }
+                .takeLast(KEEP_FULL_TOOL_RESULT_TURNS)
+                .toSet()
+
+        return chatHistory.mapIndexed { index, turn ->
+            if (index in keepFull || !hasToolResult(turn)) {
+                return@mapIndexed turn
+            }
+            val pruned =
+                ChatMarkupRegex.toolResultTagWithAttrs.replace(turn.content) { match ->
+                    val tagName = match.groupValues[1]
+                    val attrs = match.groupValues[2]
+                    val body = match.groupValues[3]
+                    val toolName =
+                        ChatMarkupRegex.nameAttr.find(attrs)?.groupValues?.getOrNull(1).orEmpty()
+                    if (body.length <= OLD_TOOL_RESULT_MAX_CHARS ||
+                        toolName.equals(APPLY_FILE_TOOL_NAME, ignoreCase = true)
+                    ) {
+                        return@replace match.value
+                    }
+                    var head = body.take(OLD_TOOL_RESULT_MAX_CHARS).trimEnd()
+                    val omitted = body.length - head.length
+                    // 截断位置可能落在 <content> 里面，补上闭合标签避免结构损坏
+                    if (head.split("<content>").size > head.split("</content>").size) {
+                        head += "</content>"
+                    }
+                    "<$tagName$attrs>$head\n[旧结果已省略 $omitted 字符；需要请重新调用工具]</$tagName>"
+                }
+            if (pruned == turn.content) turn else turn.copy(content = pruned)
+        }
+    }
+
     fun normalizeConversationHistoryForModel(
         chatHistory: List<PromptTurn>
     ): List<PromptTurn> {
-        return chatHistory.map { turn ->
+        return pruneOldToolResultsForModel(chatHistory).map { turn ->
             when (turn.kind) {
                 PromptTurnKind.ASSISTANT,
                 PromptTurnKind.TOOL_CALL,
