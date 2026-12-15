@@ -433,6 +433,8 @@ android {
             }
         }
         debug {
+            // Debuggable builds run Compose and ART much slower and keep native debug symbols (big APK).
+            isDebuggable = false
             applicationIdSuffix = ".debug"
             signingConfig = signingConfigs.getByName("debug")
             resValue("string", "app_name", "Operit Debug")
