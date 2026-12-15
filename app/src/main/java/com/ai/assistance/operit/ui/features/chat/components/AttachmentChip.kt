@@ -1,9 +1,16 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -52,11 +59,35 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
             }
         }
 
+    var showPreview by remember { mutableStateOf(false) }
+    if (showPreview && isImage) {
+        Dialog(
+            onDismissRequest = { showPreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.92f))
+                        .clickable { showPreview = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = imageModel,
+                    contentDescription = attachmentInfo.fileName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+        }
+    }
+
     if (isImage) {
         Box(
             modifier =
                 Modifier.size(52.dp)
                     .clip(RoundedCornerShape(12.dp))
+                    .clickable { showPreview = true }
         ) {
             AsyncImage(
                 model = imageModel,
