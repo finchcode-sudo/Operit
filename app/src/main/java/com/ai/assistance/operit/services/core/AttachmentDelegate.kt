@@ -156,7 +156,17 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     suspend fun handleTakenPhoto(uri: Uri) =
             withContext(Dispatchers.IO) {
                 try {
-                    val fileName = "camera_${System.currentTimeMillis()}.jpg"
+                    val uriMime =
+                        context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") }
+                            ?: "image/jpeg"
+                    val ext =
+                        when (uriMime) {
+                            "image/png" -> "png"
+                            "image/webp" -> "webp"
+                            "image/gif" -> "gif"
+                            else -> "jpg"
+                        }
+                    val fileName = "camera_${System.currentTimeMillis()}.$ext"
                     val tempFile = createTempFileFromUri(uri, fileName)
 
                     if (tempFile != null) {
@@ -166,7 +176,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                                 AttachmentInfo(
                                         filePath = tempFile.absolutePath,
                                         fileName = fileName,
-                                        mimeType = "image/jpeg",
+                                        mimeType = uriMime,
                                         fileSize = tempFile.length()
                                 )
 

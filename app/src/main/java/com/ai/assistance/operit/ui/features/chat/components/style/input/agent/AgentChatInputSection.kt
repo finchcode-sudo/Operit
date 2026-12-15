@@ -4,6 +4,9 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -841,7 +844,24 @@ fun AgentChatInputSection(
                                 style = inputTextStyle,
                             )
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            .contentReceiver(
+                                object : ReceiveContentListener {
+                                    override fun onReceive(
+                                        transferableContent: TransferableContent
+                                    ): TransferableContent? =
+                                        transferableContent.consume { item ->
+                                            val uri = item.uri
+                                            if (uri != null) {
+                                                onTakePhoto(uri)
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                }
+                            )
+                            .onPreviewKeyEvent(onEnterToSendKeyEvent),
                         textStyle = inputTextStyle,
                         maxLines = 6,
                         minLines = 1,
@@ -1141,7 +1161,24 @@ fun AgentChatInputSection(
                                     style = inputTextStyle,
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            .contentReceiver(
+                                object : ReceiveContentListener {
+                                    override fun onReceive(
+                                        transferableContent: TransferableContent
+                                    ): TransferableContent? =
+                                        transferableContent.consume { item ->
+                                            val uri = item.uri
+                                            if (uri != null) {
+                                                onTakePhoto(uri)
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                }
+                            )
+                            .onPreviewKeyEvent(onEnterToSendKeyEvent),
                             textStyle = inputTextStyle,
                             maxLines = 6,
                             minLines = 1,

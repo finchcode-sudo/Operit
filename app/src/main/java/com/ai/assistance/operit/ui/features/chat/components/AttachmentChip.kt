@@ -85,7 +85,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
     if (isImage) {
         Box(
             modifier =
-                Modifier.size(52.dp)
+                Modifier.size(96.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { showPreview = true }
         ) {
@@ -99,8 +99,8 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
             Surface(
                 modifier =
                     Modifier.align(Alignment.TopEnd)
-                        .padding(3.dp)
-                        .size(18.dp),
+                        .padding(5.dp)
+                        .size(24.dp),
                 shape = RoundedCornerShape(999.dp),
                 color = Color.Black.copy(alpha = 0.55f),
             ) {
@@ -108,7 +108,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = context.getString(R.string.remove_attachment),
-                        modifier = Modifier.size(10.dp),
+                        modifier = Modifier.size(14.dp),
                         tint = Color.White,
                     )
                 }

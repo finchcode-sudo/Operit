@@ -2,6 +2,9 @@ package com.ai.assistance.operit.ui.features.chat.components.style.input.classic
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -504,6 +507,22 @@ fun ClassicChatInputSection(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 30.dp)
+                        .contentReceiver(
+                                object : ReceiveContentListener {
+                                    override fun onReceive(
+                                        transferableContent: TransferableContent
+                                    ): TransferableContent? =
+                                        transferableContent.consume { item ->
+                                            val uri = item.uri
+                                            if (uri != null) {
+                                                onTakePhoto(uri)
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                }
+                            )
                         .onPreviewKeyEvent { keyEvent ->
                             if (!enableEnterToSend) {
                                 false
