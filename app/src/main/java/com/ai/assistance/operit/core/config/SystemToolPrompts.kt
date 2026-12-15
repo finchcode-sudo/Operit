@@ -50,6 +50,15 @@ object SystemToolPrompts {
                 )
             ),
             ToolPrompt(
+                name = "ask_user",
+                description = "Ask the user a question and wait for the answer. The user taps an option instead of typing. Use when you need a decision or missing information; do not ask for things you can find out yourself.",
+                parametersStructured = listOf(
+                    ToolParameterSchema(name = "question", type = "string", description = "the question to show", required = true),
+                    ToolParameterSchema(name = "options", type = "string", description = "JSON array of up to 8 short choices, e.g. [\"A\",\"B\"]; omit for a free-text answer", required = false),
+                    ToolParameterSchema(name = "allow_custom", type = "boolean", description = "allow a custom typed answer, default true", required = false, default = "true")
+                )
+            ),
+            ToolPrompt(
                 name = "use_package",
                 description = "Activate a package for use in the current session.",
                 parametersStructured = listOf(
@@ -72,6 +81,15 @@ object SystemToolPrompts {
                 description = "演示工具，短暂暂停。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "duration_ms", type = "integer", description = "毫秒，默认1000，>= 0", required = false, default = "1000")
+                )
+            ),
+            ToolPrompt(
+                name = "ask_user",
+                description = "向用户提问并等待回答，用户点选项即可，无需打字。需要用户做决定或补充信息时使用，能自己查到的不要问。",
+                parametersStructured = listOf(
+                    ToolParameterSchema(name = "question", type = "string", description = "要问的问题", required = true),
+                    ToolParameterSchema(name = "options", type = "string", description = "最多 8 个简短选项的 JSON 数组，如 [\"A\",\"B\"]；不填则为自由回答", required = false),
+                    ToolParameterSchema(name = "allow_custom", type = "boolean", description = "是否允许自定义输入，默认 true", required = false, default = "true")
                 )
             ),
             ToolPrompt(

@@ -344,6 +344,8 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         }
     }
 
+    com.ai.assistance.operit.ui.features.chat.components.UserQuestionDialog()
+
     // 模型建议对话框
     if (showModelSuggestionDialog) {
         AlertDialog(

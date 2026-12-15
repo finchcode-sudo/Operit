@@ -1376,6 +1376,54 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             executor = { tool -> ToolGetter.getBrowserSessionTools(context).invoke(tool) }
     )
 
+    // 向用户提问（选择题）
+    handler.registerTool(
+            name = "ask_user",
+            descriptionGenerator = { tool ->
+                val q = tool.parameters.find { it.name == "question" }?.value ?: ""
+                "Ask the user: $q"
+            },
+            executor = { tool ->
+                val question = tool.parameters.find { it.name == "question" }?.value?.trim().orEmpty()
+                val rawOptions = tool.parameters.find { it.name == "options" }?.value?.trim().orEmpty()
+                val allowCustom =
+                        tool.parameters.find { it.name == "allow_custom" }?.value?.lowercase() != "false"
+                if (question.isBlank()) {
+                    ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "question is required"
+                    )
+                } else {
+                    val rawList: List<String> =
+                            if (rawOptions.startsWith("[")) {
+                                runCatching {
+                                            val arr = org.json.JSONArray(rawOptions)
+                                            (0 until arr.length()).map { arr.optString(it) }
+                                        }
+                                        .getOrDefault(emptyList())
+                            } else {
+                                rawOptions.split("|", "\n")
+                            }
+                    val options = rawList.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(8)
+                    val answer = UserQuestionBus.ask(question, options, allowCustom)
+                    ToolResult(
+                            toolName = tool.name,
+                            success = true,
+                            result =
+                                    StringResultData(
+                                            if (answer.isNullOrBlank()) {
+                                                "The user chose not to answer (or did not respond in time). Do not ask the same question again; proceed with your best judgment or stop."
+                                            } else {
+                                                "User answered: $answer"
+                                            }
+                                    )
+                    )
+                }
+            }
+    )
+
     // 休眠工具
     handler.registerTool(
             name = "sleep",
