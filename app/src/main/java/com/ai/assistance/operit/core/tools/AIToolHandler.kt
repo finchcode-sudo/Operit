@@ -51,6 +51,14 @@ class AIToolHandler private constructor(private val context: Context) {
     // Tool permission system
     private val toolPermissionSystem = ToolPermissionSystem.getInstance(context)
 
+    init {
+        toolHooks.add(
+                AgentActionOverlayHook(context) { tool ->
+                    toolPermissionSystem.getOperationDescription(tool)
+                }
+        )
+    }
+
     /** Get the tool permission system for UI use */
     fun getToolPermissionSystem(): ToolPermissionSystem {
         return toolPermissionSystem

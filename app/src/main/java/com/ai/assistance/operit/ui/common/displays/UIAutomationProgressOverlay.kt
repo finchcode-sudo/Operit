@@ -486,7 +486,11 @@ private fun ProgressCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "${stringResource(R.string.common_phone_agent)} ${info.currentStep}/${info.totalSteps}",
+                                text = if (info.totalSteps > 0) {
+                                    "${stringResource(R.string.common_phone_agent)} ${info.currentStep}/${info.totalSteps}"
+                                } else {
+                                    "${stringResource(R.string.common_phone_agent)} · ${info.currentStep}"
+                                },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
