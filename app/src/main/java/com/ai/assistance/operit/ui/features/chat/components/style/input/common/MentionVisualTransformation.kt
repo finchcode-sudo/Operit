@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.input.common
 
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -63,5 +64,25 @@ private class MentionVisualTransformation(
                 }
             }
         return TransformedText(transformed, OffsetMapping.Identity)
+    }
+}
+
+@Composable
+fun rememberMentionOutputTransformation(textStyle: TextStyle): OutputTransformation {
+    val colors = MaterialTheme.colorScheme
+    val baseFontSize = if (textStyle.fontSize.isUnspecified) 14.sp else textStyle.fontSize
+    return remember(baseFontSize, colors.primary) {
+        val style =
+            SpanStyle(
+                color = colors.primary,
+                background = colors.primary.copy(alpha = 0.14f),
+                fontSize = baseFontSize * 0.88f,
+                fontWeight = FontWeight.Medium,
+            )
+        OutputTransformation {
+            findCommittedMentionTokens(asCharSequence().toString()).forEach { token ->
+                addStyle(style, token.start, token.contentEndExclusive)
+            }
+        }
     }
 }

@@ -18,6 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -70,6 +76,7 @@ import com.ai.assistance.operit.ui.features.chat.components.AttachmentChip
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentSelectorPanel
 import com.ai.assistance.operit.ui.features.chat.components.FullscreenInputDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionVisualTransformation
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionOutputTransformation
 import com.ai.assistance.operit.ui.features.chat.components.SimpleLinearProgressIndicator
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingMessageQueuePanel
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
@@ -166,6 +173,7 @@ fun ClassicChatInputSection(
     }
     val modernTextStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp)
     val mentionVisualTransformation = rememberMentionVisualTransformation(modernTextStyle)
+    val mentionOutputTransformation = rememberMentionOutputTransformation(modernTextStyle)
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
 
@@ -504,9 +512,34 @@ fun ClassicChatInputSection(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)
                     }
 
+                val inputState = rememberTextFieldState(userMessage.text, userMessage.selection)
+                val latestUserMessage by rememberUpdatedState(userMessage)
+                val latestOnChange by rememberUpdatedState(onUserMessageChange)
+                LaunchedEffect(userMessage) {
+                    val len = userMessage.text.length
+                    val sel = TextRange(
+                        userMessage.selection.start.coerceIn(0, len),
+                        userMessage.selection.end.coerceIn(0, len)
+                    )
+                    if (inputState.text.toString() != userMessage.text || inputState.selection != sel) {
+                        inputState.edit {
+                            replace(0, length, userMessage.text)
+                            selection = sel
+                        }
+                    }
+                }
+                LaunchedEffect(inputState) {
+                    snapshotFlow { inputState.text.toString() to inputState.selection }
+                        .collect { (t, sel) ->
+                            val cur = latestUserMessage
+                            if (t != cur.text || sel != cur.selection) {
+                                latestOnChange(TextFieldValue(t, sel))
+                            }
+                        }
+                }
+
                 BasicTextField(
-                    value = userMessage,
-                    onValueChange = onUserMessageChange,
+                    state = inputState,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 30.dp)
@@ -542,19 +575,13 @@ fun ClassicChatInputSection(
                         },
                     textStyle = modernTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    visualTransformation = mentionVisualTransformation,
-                    maxLines = 5,
-                    minLines = 1,
+                    outputTransformation = mentionOutputTransformation,
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 5),
                     keyboardOptions =
                     KeyboardOptions(imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default),
-                    keyboardActions =
-                    if (enableEnterToSend) {
-                        KeyboardActions(onSend = { handleEnterSendAction() })
-                    } else {
-                        KeyboardActions()
-                    },
+                    onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                     enabled = classicInputEnabled,
-                    decorationBox = { innerTextField ->
+                    decorator = TextFieldDecorator { innerTextField ->
                         Row(
                             modifier =
                                 Modifier
