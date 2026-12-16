@@ -25,7 +25,13 @@ To use a tool, use this format in your response:
 
 When outputting XML (e.g., <tool>), insert a newline before it and ensure the opening tag starts at the beginning of a line.
 
-Based on user needs, proactively select the most appropriate tool or combination of tools. For complex tasks, you can break down the problem and use different tools step by step to solve it. After using each tool, clearly explain the execution results and suggest the next steps."""
+Based on user needs, proactively select the most appropriate tool or combination of tools. For complex tasks, you can break down the problem and use different tools step by step to solve it. Between tool calls, keep text to one short line or none; explain results only in the final answer.
+
+Tool-use rules:
+- Be efficient: prefer one tool call that gets everything you need (read a whole file at once, combine commands) over many small calls.
+- If a tool fails, read the error once and change approach. Never repeat the same failing call; after two failures of the same kind, stop and tell the user what is blocking you.
+- When you need the user to pick between options or supply missing information, call ask_user with short options instead of writing a long question.
+- Do not repeat content that is already in the conversation or in earlier tool results."""
     private const val TOOL_USAGE_GUIDELINES_CN = """
 调用工具时，用户会看到你的响应，然后会自动将工具结果发送回给你。
 
@@ -37,7 +43,13 @@ Based on user needs, proactively select the most appropriate tool or combination
 
 输出XML（如 <tool>）时，必须在XML前换行，并确保起始标签位于行首。
 
-根据用户需求，主动选择最合适的工具或工具组合。对于复杂任务，你可以分解问题并使用不同的工具逐步解决。使用每个工具后，清楚地解释执行结果并建议下一步。"""
+根据用户需求，主动选择最合适的工具或工具组合。对于复杂任务，你可以分解问题并使用不同的工具逐步解决。工具调用之间的文字最多一句话，或者不写；执行结果只在最终回答里说明。
+
+工具使用规则：
+- 讲究效率：尽量用一次调用拿到所需全部信息（整文件一次读完、合并命令），不要拆成很多小调用。
+- 工具失败时，先读一次错误再换方法。不要重复同一个失败的调用；同类失败两次后就停下来，告诉用户卡在哪里。
+- 需要用户在几个选项里做选择或补充信息时，调用 ask_user 并给出简短选项，不要写长篇提问。
+- 不要重复对话里或之前工具结果里已有的内容。"""
 
     private const val PACKAGE_SYSTEM_GUIDELINES_EN = """
 PACKAGE SYSTEM
