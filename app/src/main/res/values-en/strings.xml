@@ -5248,8 +5248,8 @@
     <string name="chat_binding_scope_hint">Only affects binding for this conversation, will not modify existing messages</string>
     <string name="history_filter_role_card">Categorize by Character Card</string>
     <string name="history_filter_role_card_desc">Character Card - Folder - Conversation three-level classification</string>
-    <string name="history_filter_folder">Categorize by Folder</string>
-    <string name="history_filter_folder_desc">Display as Folder + Conversation (all character cards)</string>
+    <string name="history_filter_folder">All chats</string>
+    <string name="history_filter_folder_desc">Show every chat (all character cards)</string>
     <string name="history_filter_current_card">Show Current Character Card Only</string>
     <string name="history_filter_current_card_desc">Only show folders and conversations under the current character card</string>
     <string name="history_auto_switch_character">Auto Switch Character Card</string>
@@ -8576,4 +8576,6 @@
     <string name="thinking_config_placeholder_high_zh">e.g. high</string>
     <string name="thinking_config_write_path">Write path</string>
     <string name="thinking_config_placeholder_high">e.g. high</string>
+    <string name="chat_select_all">Select all</string>
+    <string name="chat_batch_delete_confirmation">Delete %1$d chats (%2$d locked chats skipped). This cannot be undone.</string>
 </resources>

@@ -557,8 +557,8 @@
     <string name="faq_backup">常见问题</string>
     <string name="history_filter_role_card">按角色卡分类</string>
     <string name="history_filter_role_card_desc">角色卡-文件夹-对话三级分类</string>
-    <string name="history_filter_folder">按文件夹分类</string>
-    <string name="history_filter_folder_desc">显示为文件夹+对话（全部角色卡）</string>
+    <string name="history_filter_folder">全部对话</string>
+    <string name="history_filter_folder_desc">显示全部对话（全部角色卡）</string>
     <string name="history_filter_current_card">仅显示当前角色卡</string>
     <string name="history_filter_current_card_desc">仅显示当前角色卡下的文件夹和对话</string>
     <string name="history_auto_switch_character">自动切换角色卡</string>
@@ -8564,4 +8564,6 @@
     <string name="thinking_config_placeholder_high_zh">例如：高</string>
     <string name="thinking_config_write_path">写入路径</string>
     <string name="thinking_config_placeholder_high">例如：high</string>
+    <string name="chat_select_all">全选</string>
+    <string name="chat_batch_delete_confirmation">将删除 %1$d 个对话（跳过锁定的 %2$d 个），无法恢复。</string>
 </resources>

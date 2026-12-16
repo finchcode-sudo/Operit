@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeOut
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -133,11 +135,6 @@ import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
 
-private data class GroupTarget(
-    val groupName: String,
-    val characterCardName: String?
-)
-
 private fun resolveBindingForCreate(
     historyDisplayMode: ChatHistoryDisplayMode,
     activePrompt: ActivePrompt,
@@ -158,12 +155,6 @@ private sealed interface HistoryListItem {
         val name: String,
         val characterCardName: String? = null,
         val characterGroupId: String? = null
-    ) : HistoryListItem
-    data class Header(
-        val key: String, 
-        val name: String, 
-        val groupValue: String?,
-        val characterCardName: String? = null
     ) : HistoryListItem
     data class Item(val history: ChatHistory) : HistoryListItem
 }
@@ -428,12 +419,10 @@ fun ChatHistorySelector(
         onNewChat: (characterCardName: String?, characterGroupId: String?) -> Unit,
         onSelectChat: (String) -> Unit,
         onDeleteChat: (String) -> Unit,
+        onDeleteChats: (Set<String>) -> Unit,
         onUpdateChatTitle: (chatId: String, newTitle: String) -> Unit,
         onUpdateChatBinding: (chatId: String, characterCardName: String?, characterGroupId: String?) -> Unit,
-        onCreateGroup: (groupName: String, characterCardName: String?, characterGroupId: String?) -> Unit,
         onUpdateChatOrderAndGroup: (reorderedHistories: List<ChatHistory>, movedItem: ChatHistory, targetGroup: String?) -> Unit,
-        onUpdateGroupName: (oldName: String, newName: String, characterCardName: String?) -> Unit,
-        onDeleteGroup: (groupName: String, deleteChats: Boolean, characterCardName: String?) -> Unit,
         chatHistories: List<ChatHistory>,
         currentId: String?,
         activeStreamingChatIds: Set<String> = emptySet(),
@@ -453,16 +442,11 @@ fun ChatHistorySelector(
     var chatToEdit by remember { mutableStateOf<ChatHistory?>(null) }
     var chatToDelete by remember { mutableStateOf<ChatHistory?>(null) }
     var chatItemActionTarget by remember { mutableStateOf<ChatHistory?>(null) }
-    var showNewGroupDialog by remember { mutableStateOf(false) }
-    var newGroupName by remember { mutableStateOf("") }
-    var collapsedGroups by rememberLocal("chat_history_collapsed_groups", emptySet<String>())
+    // null 表示未进入多选
+    var selectedIds by remember { mutableStateOf<Set<String>?>(null) }
+    var showBatchDeleteDialog by remember { mutableStateOf(false) }
     var collapsedCharacters by rememberLocal("chat_history_collapsed_characters", emptySet<String>())
 
-    var groupActionTarget by remember { mutableStateOf<GroupTarget?>(null) }
-    var groupToRename by remember { mutableStateOf<GroupTarget?>(null) }
-    var groupToDelete by remember { mutableStateOf<GroupTarget?>(null) }
-    var hasLongPressedGroup by rememberLocal("has_long_pressed_group", defaultValue = false)
-    
     // 搜索相关状态
     var showSearchBox by remember { mutableStateOf(false) }
     var matchedChatIdsByContent by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -562,8 +546,6 @@ fun ChatHistorySelector(
         }
     }
     val actualLazyListState = lazyListState ?: rememberLazyListState()
-    val ungroupedText = stringResource(R.string.ungrouped)
-
     // 当搜索查询改变时，执行内容搜索（带防抖延迟）
     LaunchedEffect(searchQuery, chatHistories) {
         val trimmedQuery = searchQuery.trim()
@@ -641,23 +623,13 @@ fun ChatHistorySelector(
     val flatItems =
             remember(
                     filteredHistories,
-                    collapsedGroups,
                     collapsedCharacters,
-                    ungroupedText,
                     unboundCharacterText,
                     availableCharacterGroups,
                     groupNameById,
                     groupPrefix,
-                    historyDisplayMode,
-                    activeCharacterCardName
+                    historyDisplayMode
             ) {
-                fun characterKey(name: String) = "character::$name"
-                fun groupKey(characterName: String?, groupValue: String?): String {
-                    val characterPart = characterName ?: "all"
-                    val groupPart = groupValue ?: "ungrouped"
-                    return "group::$characterPart::$groupPart"
-                }
-
                 when (historyDisplayMode) {
                     ChatHistoryDisplayMode.BY_CHARACTER_CARD -> {
                         data class BindingBucket(
@@ -705,34 +677,13 @@ fun ChatHistorySelector(
                         filteredHistories
                             .groupBy { resolveBindingBucket(it) }
                             .flatMap { (bindingBucket, histories) ->
-                                val cKey = characterKey(bindingBucket.key)
+                                val cKey = "character::${bindingBucket.key}"
                                 val children =
-                                        if (collapsedCharacters.contains(cKey)) {
-                                            emptyList()
-                                        } else {
-                                            histories
-                                                .groupBy { it.group }
-                                                .flatMap { (groupValue, groupedHistories) ->
-                                                    val displayName = groupValue ?: ungroupedText
-                                                    val gKey = groupKey(bindingBucket.key, groupValue)
-                                                    val header =
-                                                            HistoryListItem.Header(
-                                                                    key = gKey,
-                                                                    name = displayName,
-                                                                    groupValue = groupValue,
-                                                                    characterCardName = bindingBucket.characterCardName
-                                                            )
-                                                    val items =
-                                                            if (collapsedGroups.contains(gKey)) {
-                                                                emptyList()
-                                                            } else {
-                                                                groupedHistories.map {
-                                                                    HistoryListItem.Item(it)
-                                                                }
-                                                    }
-                                                    listOf(header) + items
-                                                }
-                                        }
+                                    if (collapsedCharacters.contains(cKey)) {
+                                        emptyList()
+                                    } else {
+                                        histories.map { HistoryListItem.Item(it) }
+                                    }
                                 listOf(
                                     HistoryListItem.CharacterHeader(
                                         key = cKey,
@@ -743,34 +694,7 @@ fun ChatHistorySelector(
                                 ) + children
                             }
                     }
-                    else -> {
-                        filteredHistories
-                            .groupBy { it.group }
-                            .flatMap { (groupValue, histories) ->
-                                val displayName = groupValue ?: ungroupedText
-                                val gKey = groupKey(null, groupValue)
-                                // 在仅显示当前角色卡模式下，使用当前角色卡名称
-                                val effectiveCharacterCardName = if (historyDisplayMode == ChatHistoryDisplayMode.CURRENT_CHARACTER_ONLY) {
-                                    activeCharacterCardName
-                                } else {
-                                    null
-                                }
-                                val header =
-                                        HistoryListItem.Header(
-                                                key = gKey,
-                                                name = displayName,
-                                                groupValue = groupValue,
-                                                characterCardName = effectiveCharacterCardName
-                                        )
-                                val items =
-                                        if (collapsedGroups.contains(gKey)) {
-                                            emptyList()
-                                        } else {
-                                            histories.map { HistoryListItem.Item(it) }
-                                        }
-                                listOf(header) + items
-                            }
-                    }
+                    else -> filteredHistories.map { HistoryListItem.Item(it) }
                 }
             }
 
@@ -782,7 +706,6 @@ fun ChatHistorySelector(
             add(to.index, removeAt(from.index))
         }
 
-        var newGroup: String? = null
         var newCharacterCardName: String? = null
         var newCharacterGroupId: String? = null
         val newOrderedHistories =
@@ -793,23 +716,17 @@ fun ChatHistorySelector(
                                 // 在绑定分类模式下，更新当前绑定（角色卡/群组）
                                 newCharacterCardName = it.characterCardName
                                 newCharacterGroupId = it.characterGroupId
-                                newGroup = null
-                                null
-                            }
-                            is HistoryListItem.Header -> {
-                                newGroup = it.groupValue
                                 null
                             }
                             is HistoryListItem.Item -> {
                                 // 根据当前显示模式决定是否更新 characterCardName
                                 val updatedHistory = if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
                                     it.history.copy(
-                                        group = newGroup,
                                         characterCardName = newCharacterCardName,
                                         characterGroupId = newCharacterGroupId
                                     )
                                 } else {
-                                    it.history.copy(group = newGroup)
+                                    it.history
                                 }
                                 updatedHistory
                             }
@@ -1118,6 +1035,39 @@ fun ChatHistorySelector(
                         }
                     }
                     
+                    // 多选
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable {
+                                selectedIds = setOf(chatItemActionTarget!!.id)
+                                chatItemActionTarget = null
+                            },
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Text(
+                                stringResource(R.string.multi_select),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
                     // 删除选项
                     Surface(
                         modifier = Modifier
@@ -1162,304 +1112,6 @@ fun ChatHistorySelector(
                     TextButton(
                         onClick = { chatItemActionTarget = null },
                         modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp)
-                    ) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                }
-            }
-        }
-    }
-
-    if (groupActionTarget != null) {
-        Dialog(onDismissRequest = { groupActionTarget = null }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 6.dp
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(R.string.manage_group),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-
-                    Text(
-                        text = groupActionTarget!!.groupName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    // 重命名选项
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .semantics {
-                                contentDescription = context.getString(R.string.rename_group)
-                            }
-                            .clickable {
-                                groupToRename = groupActionTarget
-                                groupActionTarget = null
-                            },
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DriveFileRenameOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clearAndSetSemantics {}
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                stringResource(R.string.rename_group), 
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.clearAndSetSemantics {}
-                            )
-                        }
-                    }
-                    
-                    // 删除选项
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .semantics {
-                                contentDescription = context.getString(R.string.delete_group)
-                            }
-                            .clickable {
-                                groupToDelete = groupActionTarget
-                                groupActionTarget = null
-                            },
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clearAndSetSemantics {}
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                stringResource(R.string.delete_group),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.clearAndSetSemantics {}
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    TextButton(
-                        onClick = { groupActionTarget = null },
-                        modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp)
-                    ) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                }
-            }
-        }
-    }
-
-    if (groupToRename != null) {
-        var newGroupNameText by remember(groupToRename) { mutableStateOf(groupToRename!!.groupName) }
-        AlertDialog(
-            onDismissRequest = { groupToRename = null },
-            title = { Text(stringResource(R.string.rename_group)) },
-            text = {
-                OutlinedTextField(
-                    value = newGroupNameText,
-                    onValueChange = { newGroupNameText = it },
-                    label = { Text(stringResource(R.string.new_group_name)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newGroupNameText.isNotBlank() && newGroupNameText != groupToRename!!.groupName) {
-                            onUpdateGroupName(
-                                groupToRename!!.groupName,
-                                newGroupNameText,
-                                groupToRename!!.characterCardName
-                            )
-                        }
-                        groupToRename = null
-                    }
-                ) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { groupToRename = null }) { Text(stringResource(R.string.cancel)) }
-            }
-        )
-    }
-
-    if (groupToDelete != null) {
-        Dialog(onDismissRequest = { groupToDelete = null }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 6.dp
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(48.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.confirm_delete_group),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = groupToDelete!!.groupName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(R.string.choose_delete_method),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    TextButton(
-                        onClick = {
-                            onDeleteGroup(
-                                groupToDelete!!.groupName,
-                                true,
-                                groupToDelete!!.characterCardName
-                            )
-                            groupToDelete = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.delete_group_and_chats),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = stringResource(R.string.delete_operation_irreversible),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
-                                )
-                            }
-            }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    TextButton(
-                        onClick = {
-                            onDeleteGroup(
-                                groupToDelete!!.groupName,
-                                false,
-                                groupToDelete!!.characterCardName
-                            )
-                            groupToDelete = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.delete_group_only),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = stringResource(R.string.chats_move_to_ungrouped),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    TextButton(
-                        onClick = { groupToDelete = null },
-                        modifier = Modifier.align(Alignment.End)
                     ) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -1824,47 +1476,39 @@ fun ChatHistorySelector(
         }
     }
 
-    if (showNewGroupDialog) {
+    if (showBatchDeleteDialog) {
+        val ids = selectedIds.orEmpty()
+        val deletable = chatHistories.filter { it.id in ids && !it.locked }.map { it.id }.toSet()
         AlertDialog(
-                onDismissRequest = { showNewGroupDialog = false },
-                title = { Text(stringResource(R.string.new_group)) },
-                text = {
-                    OutlinedTextField(
-                            value = newGroupName,
-                            onValueChange = { newGroupName = it },
-                            label = { Text(stringResource(R.string.group_name)) },
-                            modifier = Modifier.fillMaxWidth()
+            onDismissRequest = { showBatchDeleteDialog = false },
+            title = { Text(stringResource(R.string.confirm_delete_chat)) },
+            text = {
+                Text(stringResource(R.string.chat_batch_delete_confirmation, deletable.size, ids.size - deletable.size))
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = deletable.isNotEmpty(),
+                    onClick = {
+                        onDeleteChats(deletable)
+                        showBatchDeleteDialog = false
+                        selectedIds = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
                     )
-                },
-                confirmButton = {
-                    Button(
-                            onClick = {
-                                if (newGroupName.isNotBlank()) {
-                                    val normalizedGroupName = newGroupName.trim()
-                                    if (normalizedGroupName.isBlank()) {
-                                        return@Button
-                                    }
-                                    val (characterCardName, characterGroupId) = resolveBindingForCreate(
-                                        historyDisplayMode = historyDisplayMode,
-                                        activePrompt = activePrompt,
-                                        activeCharacterCardName = activeCharacterCardName
-                                    )
-                                    onCreateGroup(normalizedGroupName, characterCardName, characterGroupId)
-                                    newGroupName = ""
-                                    showNewGroupDialog = false
-                                }
-                            }
-                    ) {
-                        Text(stringResource(R.string.create))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showNewGroupDialog = false }) {
-                        Text(stringResource(R.string.cancel))
-                    }
+                ) {
+                    Text(stringResource(R.string.confirm_delete_action))
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
         )
     }
+
+    BackHandler(enabled = selectedIds != null) { selectedIds = null }
 
     Column(modifier = modifier) {
         Column(
@@ -1925,39 +1569,56 @@ fun ChatHistorySelector(
             }
         }
 
-        // 新建对话按钮
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = {
-                    val (characterCardName, characterGroupId) = resolveBindingForCreate(
-                        historyDisplayMode = historyDisplayMode,
-                        activePrompt = activePrompt,
-                        activeCharacterCardName = activeCharacterCardName
-                    )
-                    onNewChat(characterCardName, characterGroupId)
-                },
-                modifier = Modifier.weight(1f)
+        // 新建对话按钮 / 多选操作栏
+        val selection = selectedIds
+        if (selection != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_chat))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.new_chat))
-            }
-            IconButton(
-                onClick = { showNewGroupDialog = true },
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    Icons.Default.AddCircleOutline,
-                    contentDescription = stringResource(R.string.new_group),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                Text(
+                    text = stringResource(R.string.selected_count, selection.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = { selectedIds = filteredHistories.map { it.id }.toSet() }) {
+                    Text(stringResource(R.string.chat_select_all))
+                }
+                TextButton(
+                    enabled = selection.isNotEmpty(),
+                    onClick = { showBatchDeleteDialog = true }
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+                TextButton(onClick = { selectedIds = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = {
+                        val (characterCardName, characterGroupId) = resolveBindingForCreate(
+                            historyDisplayMode = historyDisplayMode,
+                            activePrompt = activePrompt,
+                            activeCharacterCardName = activeCharacterCardName
+                        )
+                        onNewChat(characterCardName, characterGroupId)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_chat))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.new_chat))
+                }
             }
         }
 
@@ -2037,7 +1698,6 @@ fun ChatHistorySelector(
                     key = {
                         when (it) {
                             is HistoryListItem.CharacterHeader -> it.key
-                            is HistoryListItem.Header -> it.key
                             is HistoryListItem.Item -> it.history.id
                         }
                     }
@@ -2181,112 +1841,6 @@ fun ChatHistorySelector(
                             )
                         }
                     }
-                    is HistoryListItem.Header -> {
-                        val isExpanded = !collapsedGroups.contains(item.key)
-                        val stateDescription = if (isExpanded) {
-                            stringResource(R.string.expanded)
-                        } else {
-                            stringResource(R.string.collapsed)
-                        }
-                        
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(32.dp)
-                                        .padding(start = 16.dp, end = 8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(2.dp)
-                                            .height(40.dp)
-                                            .align(Alignment.Center)
-                                            .background(
-                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                                shape = RoundedCornerShape(1.dp)
-                                            )
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .semantics {
-                                        contentDescription = "${item.name}, $stateDescription"
-                                    }
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onTap = {
-                                                collapsedGroups = if (collapsedGroups.contains(item.key)) {
-                                                    collapsedGroups - item.key
-                                                } else {
-                                                    collapsedGroups + item.key
-                                                }
-                                            },
-                                            onLongPress = {
-                                                if (item.name != ungroupedText) {
-                                                    groupActionTarget = GroupTarget(
-                                                        groupName = item.name,
-                                                        characterCardName = item.characterCardName
-                                                    )
-                                                    hasLongPressedGroup = true
-                                                }
-                                            }
-                                        )
-                                    },
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shadowElevation = 2.dp,
-                                shape = MaterialTheme.shapes.medium
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Folder,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clearAndSetSemantics {}
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.clearAndSetSemantics {}
-                                            )
-                                            if (item.name != ungroupedText && !hasLongPressedGroup) {
-                                                Text(
-                                                    text = " (" + stringResource(R.string.long_press_manage) + ")",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                                    modifier = Modifier.clearAndSetSemantics {}
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = if (collapsedGroups.contains(item.key)) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                                        contentDescription = null,
-                                        modifier = Modifier.clearAndSetSemantics {}
-                                    )
-                                }
-                            }
-                        }
-                    }
                     is HistoryListItem.Item -> {
                         val deleteAction = SwipeAction(
                             onSwipe = { promptDeleteChat(item.history) },
@@ -2366,8 +1920,8 @@ fun ChatHistorySelector(
                                     }
                                     Box(modifier = Modifier.weight(1f)) {
                                         SwipeableActionsBox(
-                                            startActions = listOf(editAction),
-                                            endActions = listOf(deleteAction),
+                                            startActions = if (selectedIds == null) listOf(editAction) else emptyList(),
+                                            endActions = if (selectedIds == null) listOf(deleteAction) else emptyList(),
                                             swipeThreshold = 100.dp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -2385,36 +1939,57 @@ fun ChatHistorySelector(
                                                         .fillMaxWidth()
                                                 ) {
                                                     val titlePreview = item.history.title.take(20)
-                                                    val groupName = item.history.group ?: ungroupedText
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .padding(horizontal = 10.dp)
                                                             .semantics(mergeDescendants = false) {
-                                                                contentDescription = "$titlePreview, $groupName"
+                                                                contentDescription = titlePreview
                                                             }
                                                             .pointerInput(Unit) {
                                                                 detectTapGestures(
-                                                                    onTap = { onSelectChat(item.history.id) },
-                                                                    onLongPress = { chatItemActionTarget = item.history }
+                                                                    onTap = {
+                                                                        val ids = selectedIds
+                                                                        if (ids == null) {
+                                                                            onSelectChat(item.history.id)
+                                                                        } else {
+                                                                            selectedIds =
+                                                                                if (item.history.id in ids) ids - item.history.id
+                                                                                else ids + item.history.id
+                                                                        }
+                                                                    },
+                                                                    onLongPress = {
+                                                                        if (selectedIds == null) chatItemActionTarget = item.history
+                                                                    }
                                                                 )
                                                             },
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        val dragDescription = stringResource(R.string.drag_item, item.history.title)
-                                                        IconButton(
-                                                            modifier = Modifier
-                                                                .draggableHandle()
-                                                                .semantics {
-                                                                    contentDescription = dragDescription
-                                                                },
-                                                            onClick = {}
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.DragHandle,
-                                                                contentDescription = null,
-                                                                tint = contentColor
+                                                        val ids = selectedIds
+                                                        if (ids != null) {
+                                                            Checkbox(
+                                                                checked = item.history.id in ids,
+                                                                onCheckedChange = { checked ->
+                                                                    selectedIds =
+                                                                        if (checked) ids + item.history.id else ids - item.history.id
+                                                                }
                                                             )
+                                                        } else {
+                                                            val dragDescription = stringResource(R.string.drag_item, item.history.title)
+                                                            IconButton(
+                                                                modifier = Modifier
+                                                                    .draggableHandle()
+                                                                    .semantics {
+                                                                        contentDescription = dragDescription
+                                                                    },
+                                                                onClick = {}
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.DragHandle,
+                                                                    contentDescription = null,
+                                                                    tint = contentColor
+                                                                )
+                                                            }
                                                         }
                                                         Spacer(modifier = Modifier.width(8.dp))
                                                         Column(

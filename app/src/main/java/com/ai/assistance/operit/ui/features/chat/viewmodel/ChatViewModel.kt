@@ -735,6 +735,10 @@ class ChatViewModel(private val context: Context) : ViewModel() {
     suspend fun revealMessageForCurrentChat(targetTimestamp: Long): Boolean =
         chatHistoryDelegate.revealMessageForCurrentChat(targetTimestamp)
 
+    fun deleteChatHistories(chatIds: Set<String>) {
+        chatHistoryDelegate.deleteChatHistories(chatIds) { pendingMessageQueueStore.removeChat(it) }
+    }
+
     fun deleteChatHistory(chatId: String) {
         chatHistoryDelegate.deleteChatHistory(chatId) { deleted ->
             if (deleted) {

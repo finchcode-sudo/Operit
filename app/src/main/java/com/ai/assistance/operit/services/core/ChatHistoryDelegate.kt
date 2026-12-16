@@ -1006,11 +1006,12 @@ class ChatHistoryDelegate(
 
     private fun findLatestDeletionReplacementChat(
         deletingChatId: String,
-        target: ChatDeletionReplacementTarget
+        target: ChatDeletionReplacementTarget,
+        excludedIds: Set<String> = emptySet()
     ): ChatHistory? {
         return _chatHistories.value
             .asSequence()
-            .filter { history -> history.id != deletingChatId }
+            .filter { history -> history.id != deletingChatId && history.id !in excludedIds }
             .filter { history -> matchesDeletionReplacementTarget(history, target) }
             .maxByOrNull { history -> history.updatedAt }
     }
@@ -1036,9 +1037,12 @@ class ChatHistoryDelegate(
         } ?: false
     }
 
-    private suspend fun moveCurrentChatAwayBeforeDeletion(currentChat: ChatHistory): Boolean {
+    private suspend fun moveCurrentChatAwayBeforeDeletion(
+        currentChat: ChatHistory,
+        excludedIds: Set<String> = emptySet()
+    ): Boolean {
         val target = resolveDeletionReplacementTarget(currentChat)
-        val replacementChat = findLatestDeletionReplacementChat(currentChat.id, target)
+        val replacementChat = findLatestDeletionReplacementChat(currentChat.id, target, excludedIds)
         if (replacementChat != null) {
             switchChat(
                 replacementChat.id,
@@ -1077,6 +1081,22 @@ class ChatHistoryDelegate(
                     chatHistoryManager.deleteChatHistory(chatId)
                 }
             onResult(deleted)
+        }
+    }
+
+    /** 批量删除。当前对话放到最后删，避免切换到同样要删除的对话上。 */
+    fun deleteChatHistories(chatIds: Set<String>, onDeleted: (String) -> Unit = {}) {
+        coroutineScope.launch {
+            val ordered = chatIds.sortedBy { it == _currentChatId.value }
+            for (chatId in ordered) {
+                if (!chatHistoryManager.canDeleteChatHistory(chatId)) continue
+                prepareChatForDestructiveMutation(chatId)
+                if (chatId == _currentChatId.value) {
+                    val currentChat = _chatHistories.value.firstOrNull { it.id == chatId } ?: continue
+                    if (!moveCurrentChatAwayBeforeDeletion(currentChat, chatIds)) continue
+                }
+                if (chatHistoryManager.deleteChatHistory(chatId)) onDeleted(chatId)
+            }
         }
     }
 

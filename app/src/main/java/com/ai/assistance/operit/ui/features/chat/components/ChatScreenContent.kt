@@ -1234,14 +1234,12 @@ fun ChatHistorySelectorPanel(
                     actualViewModel.showChatHistorySelector(false)
                 },
                 onDeleteChat = { chatId -> actualViewModel.deleteChatHistory(chatId) },
+                onDeleteChats = { chatIds -> actualViewModel.deleteChatHistories(chatIds) },
                 onUpdateChatTitle = { chatId, newTitle ->
                     actualViewModel.updateChatTitle(chatId, newTitle)
                 },
                 onUpdateChatBinding = { chatId, characterCardName, characterGroupId ->
                     actualViewModel.updateChatCharacterBinding(chatId, characterCardName, characterGroupId)
-                },
-                onCreateGroup = { groupName, characterCardName, characterGroupId ->
-                    actualViewModel.createGroup(groupName, characterCardName, characterGroupId)
                 },
                 onUpdateChatOrderAndGroup = { reorderedHistories, movedItem, targetGroup ->
                     actualViewModel.updateChatOrderAndGroup(
@@ -1249,12 +1247,6 @@ fun ChatHistorySelectorPanel(
                             movedItem,
                             targetGroup
                     )
-                },
-                onUpdateGroupName = { oldName, newName, characterCardName ->
-                    actualViewModel.updateGroupName(oldName, newName, characterCardName)
-                },
-                onDeleteGroup = { groupName, deleteChats, characterCardName ->
-                    actualViewModel.deleteGroup(groupName, deleteChats, characterCardName)
                 },
                 chatHistories = chatHistories,
                 currentId = currentChatId,
