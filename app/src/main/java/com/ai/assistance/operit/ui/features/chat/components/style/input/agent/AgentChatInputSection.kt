@@ -10,6 +10,7 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -153,7 +153,8 @@ import com.ai.assistance.operit.ui.features.chat.components.style.input.common.P
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ThinkingQualitySlider
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ToolPromptManagerDialog
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionVisualTransformation
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionOutputTransformation
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberSyncedTextFieldState
 import com.ai.assistance.operit.ui.features.chat.viewmodel.ChatViewModel
 import com.ai.assistance.operit.ui.floating.FloatingMode
 import com.ai.assistance.operit.ui.permissions.PermissionLevel
@@ -358,7 +359,8 @@ fun AgentChatInputSection(
     )
 
     val inputTextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-    val mentionVisualTransformation = rememberMentionVisualTransformation(inputTextStyle)
+    val mentionOutputTransformation = rememberMentionOutputTransformation(inputTextStyle)
+    val inputState = rememberSyncedTextFieldState(userMessage, onUserMessageChange)
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
 
@@ -834,9 +836,8 @@ fun AgentChatInputSection(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     OutlinedTextField(
-                        value = userMessage,
-                        onValueChange = onUserMessageChange,
-                        visualTransformation = mentionVisualTransformation,
+                        state = inputState,
+                        outputTransformation = mentionOutputTransformation,
                         placeholder = {
                             Text(
                                 if (isWorkspaceOpen) {
@@ -866,19 +867,14 @@ fun AgentChatInputSection(
                             )
                             .onPreviewKeyEvent(onEnterToSendKeyEvent),
                         textStyle = inputTextStyle,
-                        maxLines = 6,
-                        minLines = 1,
-                        singleLine = false,
+                        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                         keyboardOptions =
                             KeyboardOptions(
                                 imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
                             ),
-                        keyboardActions =
-                            if (enableEnterToSend) {
-                                KeyboardActions(onSend = { handleEnterSendAction() })
-                            } else {
-                                KeyboardActions()
-                            },
+                        onKeyboardAction = { performDefault ->
+                            if (enableEnterToSend) handleEnterSendAction() else performDefault()
+                        },
                         colors =
                             OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
@@ -1151,9 +1147,8 @@ fun AgentChatInputSection(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         OutlinedTextField(
-                            value = userMessage,
-                            onValueChange = onUserMessageChange,
-                            visualTransformation = mentionVisualTransformation,
+                            state = inputState,
+                            outputTransformation = mentionOutputTransformation,
                             placeholder = {
                                 Text(
                                     if (isWorkspaceOpen) {
@@ -1183,19 +1178,14 @@ fun AgentChatInputSection(
                             )
                             .onPreviewKeyEvent(onEnterToSendKeyEvent),
                             textStyle = inputTextStyle,
-                            maxLines = 6,
-                            minLines = 1,
-                            singleLine = false,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                             keyboardOptions =
                                 KeyboardOptions(
                                     imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
                                 ),
-                            keyboardActions =
-                                if (enableEnterToSend) {
-                                    KeyboardActions(onSend = { handleEnterSendAction() })
-                                } else {
-                                    KeyboardActions()
-                                },
+                            onKeyboardAction = { performDefault ->
+                                if (enableEnterToSend) handleEnterSendAction() else performDefault()
+                            },
                             colors =
                                 OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = Color.Transparent,
