@@ -896,8 +896,9 @@ private fun pasteImageFromClipboard(context: Context, onTakePhoto: (Uri) -> Unit
         if (clip != null) {
             for (i in 0 until clip.itemCount) {
                 val uri = clip.getItemAt(i).uri ?: continue
-                val type = context.contentResolver.getType(uri)
-                if (type != null && type.startsWith("image/")) {
+                val type = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                val descImage = clip.description.hasMimeType("image/*")
+                if ((type != null && type.startsWith("image/")) || (descImage && (type == null || type.startsWith("image/")))) {
                     found = uri
                     break
                 }
