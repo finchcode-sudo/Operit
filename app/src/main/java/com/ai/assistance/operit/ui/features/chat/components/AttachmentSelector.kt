@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
@@ -183,6 +185,15 @@ fun AttachmentSelectorPanel(
                                         icon = Icons.Default.PhotoCamera,
                                         label = context.getString(R.string.attachment_camera),
                                         onClick = launchCameraCapture
+                                ),
+                                AttachmentPanelItem(
+                                        icon = Icons.Default.ContentPaste,
+                                        label = "粘贴图片",
+                                        onClick = {
+                                            if (pasteImageFromClipboard(context, onTakePhoto)) {
+                                                onDismiss()
+                                            }
+                                        }
                                 ),
                                 AttachmentPanelItem(
                                         icon = Icons.Default.Memory,
@@ -389,6 +400,15 @@ fun AttachmentSelectorPopupPanel(
                             icon = Icons.Default.PhotoCamera,
                             label = context.getString(R.string.attachment_camera),
                             onClick = launchCameraCapture
+                    ),
+                    AttachmentPanelItem(
+                            icon = Icons.Default.ContentPaste,
+                            label = "粘贴图片",
+                            onClick = {
+                                if (pasteImageFromClipboard(context, onTakePhoto)) {
+                                    onDismiss()
+                                }
+                            }
                     ),
                     AttachmentPanelItem(
                             icon = Icons.Default.Memory,
@@ -863,5 +883,35 @@ private fun buildAttachmentPackageSubtitle(option: AttachmentPackageOption): Str
         typeLabel
     } else {
         "$typeLabel · ${option.description}"
+    }
+}
+
+
+/** 读取系统剪贴板里的图片并作为附件加入；剪贴板里没有图片时提示并返回 false。 */
+private fun pasteImageFromClipboard(context: Context, onTakePhoto: (Uri) -> Unit): Boolean {
+    return try {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip
+        var found: Uri? = null
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                val uri = clip.getItemAt(i).uri ?: continue
+                val type = context.contentResolver.getType(uri)
+                if (type != null && type.startsWith("image/")) {
+                    found = uri
+                    break
+                }
+            }
+        }
+        if (found != null) {
+            onTakePhoto(found)
+            true
+        } else {
+            Toast.makeText(context, "剪贴板里没有图片", Toast.LENGTH_SHORT).show()
+            false
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "读取剪贴板失败", Toast.LENGTH_SHORT).show()
+        false
     }
 }
