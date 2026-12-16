@@ -761,6 +761,7 @@ internal fun StandardBrowserSessionTools.destroyOverlayOnMain() {
     StandardBrowserSessionTools.browserHost?.destroy()
     StandardBrowserSessionTools.browserHost = null
     StandardBrowserSessionTools.activeSessionId = null
+    BrowserLiveState.page(hasSession = false, title = "", url = "")
 }
 
 internal fun StandardBrowserSessionTools.setExpandedOnMain(expanded: Boolean) {
@@ -918,6 +919,11 @@ internal fun StandardBrowserSessionTools.syncProjectedBrowserStateOnMain() {
         activeSession?.viewportHeightPx
     )
     activeSession?.let(::applyViewportOverride)
+    BrowserLiveState.page(
+        hasSession = activeSession != null,
+        title = activeSession?.pageTitle.orEmpty(),
+        url = activeSession?.currentUrl.orEmpty()
+    )
     userscriptManager.updateVisibleSession(
         sessionId = resolvedActiveId,
         pageUrl = activeSession?.currentUrl

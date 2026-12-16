@@ -11,6 +11,8 @@ import kotlin.math.roundToInt
 internal class WebSessionWebViewHost {
     private var container: FrameLayout? = null
     private var activeWebView: WebView? = null
+    // 聊天页面板打开时，画面优先放到这里
+    private var externalContainer: FrameLayout? = null
     private var viewportWidthCssPx: Int? = null
     private var viewportHeightCssPx: Int? = null
     private val containerLayoutChangeListener =
@@ -39,6 +41,21 @@ internal class WebSessionWebViewHost {
         }
     }
 
+    fun attachExternalContainer(target: FrameLayout) {
+        externalContainer?.removeOnLayoutChangeListener(containerLayoutChangeListener)
+        externalContainer = target
+        target.addOnLayoutChangeListener(containerLayoutChangeListener)
+        reattach()
+    }
+
+    fun detachExternalContainer(target: FrameLayout) {
+        if (externalContainer !== target) return
+        target.removeOnLayoutChangeListener(containerLayoutChangeListener)
+        target.removeAllViews()
+        externalContainer = null
+        reattach()
+    }
+
     fun setActiveWebView(webView: WebView?, viewportWidth: Int?, viewportHeight: Int?) {
         activeWebView = webView
         viewportWidthCssPx = viewportWidth
@@ -55,6 +72,9 @@ internal class WebSessionWebViewHost {
     fun currentWebView(): WebView? = activeWebView
 
     fun clear() {
+        externalContainer?.removeAllViews()
+        externalContainer?.removeOnLayoutChangeListener(containerLayoutChangeListener)
+        externalContainer = null
         container?.removeAllViews()
         container?.removeOnLayoutChangeListener(containerLayoutChangeListener)
         container = null
@@ -64,7 +84,7 @@ internal class WebSessionWebViewHost {
     }
 
     private fun reattach() {
-        val target = container ?: return
+        val target = externalContainer ?: container ?: return
         val webView = activeWebView
 
         if (webView == null) {

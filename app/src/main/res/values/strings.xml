@@ -8566,4 +8566,14 @@
     <string name="thinking_config_placeholder_high">例如：high</string>
     <string name="chat_select_all">全选</string>
     <string name="chat_batch_delete_confirmation">将删除 %1$d 个对话（跳过锁定的 %2$d 个），无法恢复。</string>
+    <string name="browser_live_using">正在使用浏览器 · %1$s</string>
+    <string name="browser_live_idle">浏览器</string>
+    <string name="browser_live_action_open">打开网页</string>
+    <string name="browser_live_action_click">点击</string>
+    <string name="browser_live_action_type">输入</string>
+    <string name="browser_live_action_view">查看页面</string>
+    <string name="browser_live_action_other">操作页面</string>
+    <string name="browser_live_take_control">操控浏览器</string>
+    <string name="browser_live_watch_only">只看</string>
+    <string name="browser_live_full">完整浏览器</string>
 </resources>

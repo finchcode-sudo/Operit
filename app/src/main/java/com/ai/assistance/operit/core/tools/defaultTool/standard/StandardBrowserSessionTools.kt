@@ -42,6 +42,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.application.ActivityLifecycleManager
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.core.tools.ToolExecutor
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserLiveState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptInstallSourceType
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.runtime.WebSessionUserscriptManager
@@ -249,6 +250,7 @@ class StandardBrowserSessionTools(internal val context: Context) : ToolExecutor 
     )
 
     override fun invoke(tool: AITool): ToolResult {
+        BrowserLiveState.begin(tool.name)
         return try {
             when (tool.name) {
                 "browser_click" -> browserClick(tool)
@@ -278,6 +280,8 @@ class StandardBrowserSessionTools(internal val context: Context) : ToolExecutor 
         } catch (e: Exception) {
             AppLogger.e(TAG, "Tool execution failed: ${tool.name}", e)
             error(tool.name, e.message ?: "Unknown error")
+        } finally {
+            BrowserLiveState.end()
         }
     }
 

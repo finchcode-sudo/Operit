@@ -306,6 +306,21 @@ internal class WebSessionBrowserHost(
 
     fun isExpanded(): Boolean = isExpanded
 
+    fun attachExternalContainer(container: FrameLayout) {
+        if (isExpanded) {
+            setExpanded(false)
+        }
+        hideIndicator()
+        webViewHost.attachExternalContainer(container)
+    }
+
+    fun detachExternalContainer(container: FrameLayout) {
+        webViewHost.detachExternalContainer(container)
+        if (!isExpanded && rootView != null) {
+            showIndicator()
+        }
+    }
+
     fun setViewportSize(width: Int, height: Int) {
         updateHostState {
             it.copy(

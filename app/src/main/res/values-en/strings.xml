@@ -8578,4 +8578,14 @@
     <string name="thinking_config_placeholder_high">e.g. high</string>
     <string name="chat_select_all">Select all</string>
     <string name="chat_batch_delete_confirmation">Delete %1$d chats (%2$d locked chats skipped). This cannot be undone.</string>
+    <string name="browser_live_using">Using browser · %1$s</string>
+    <string name="browser_live_idle">Browser</string>
+    <string name="browser_live_action_open">Opening page</string>
+    <string name="browser_live_action_click">Clicking</string>
+    <string name="browser_live_action_type">Typing</string>
+    <string name="browser_live_action_view">Viewing page</string>
+    <string name="browser_live_action_other">Working on page</string>
+    <string name="browser_live_take_control">Take control</string>
+    <string name="browser_live_watch_only">Watch only</string>
+    <string name="browser_live_full">Full browser</string>
 </resources>

@@ -56,6 +56,7 @@ import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.data.preferences.WaifuPreferences
 import com.ai.assistance.operit.ui.components.ErrorDialog
+import com.ai.assistance.operit.ui.features.chat.components.BrowserLiveCard
 import com.ai.assistance.operit.ui.features.chat.components.*
 import com.ai.assistance.operit.ui.features.chat.components.style.input.agent.AgentChatInputSection
 import com.ai.assistance.operit.ui.features.chat.components.style.input.classic.ClassicChatInputSection
@@ -1075,7 +1076,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                         }
                     }
 
-                    Box(
+                    Column(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomCenter)
@@ -1084,6 +1085,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 }
                                 .graphicsLayer { translationY = -inputBarTranslationYPx }
                     ) {
+                        BrowserLiveCard()
                         ChatInputBottomBar(
                                 actualViewModel = actualViewModel,
                                 inputStyle = inputStyle,
