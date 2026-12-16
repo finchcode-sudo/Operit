@@ -522,7 +522,6 @@ class EnhancedAIService private constructor(private val context: Context) {
     // private val conversationHistory = mutableListOf<Pair<String, String>>() // Moved to MessageExecutionContext
     // private val conversationMutex = Mutex() // Moved to MessageExecutionContext
 
-    @Volatile private var consecutiveFailedToolRounds = 0
     private var accumulatedInputTokenCount = 0L
     private var accumulatedOutputTokenCount = 0L
     private var accumulatedCachedInputTokenCount = 0L
@@ -2330,23 +2329,8 @@ class EnhancedAIService private constructor(private val context: Context) {
             return
         }
         val toolNames = results.joinToString(", ") { it.toolName }
-        // 连续工具失败时，提示模型别再盲目重试（每次重试都会重发整个上下文，很费 token）
-        if (results.isNotEmpty()) {
-            if (results.all { !it.success }) consecutiveFailedToolRounds++
-            else consecutiveFailedToolRounds = 0
-        }
-        if (consecutiveFailedToolRounds >= 8) {
-            consecutiveFailedToolRounds = 0
-            context.isConversationActive.set(false)
-            return
-        }
-        var toolResultMessage =
+        val toolResultMessage =
             toolResultMessageOverride ?: ConversationMarkupManager.buildToolResultMessage(results)
-        if (consecutiveFailedToolRounds >= 3 && toolResultMessage.isNotBlank()) {
-            toolResultMessage +=
-                "\n[系统提示：工具已连续失败 $consecutiveFailedToolRounds 次。不要再换参数重复尝试同类工具，" +
-                "请直接向用户说明失败原因并给出需要用户处理的建议。]"
-        }
 
         if (toolResultMessage.isBlank()) {
             AppLogger.w(TAG, "工具结果消息为空，跳过后续AI请求")
