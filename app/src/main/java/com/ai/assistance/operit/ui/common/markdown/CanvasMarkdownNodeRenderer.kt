@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.common.markdown
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
@@ -71,7 +74,7 @@ private const val TAG = "CanvasMarkdownRenderer"
 private const val MAX_CANVAS_HEIGHT_PX = 250_000f
 private const val MAX_COMPOSE_CONSTRAINT_HEIGHT_PX = 262_000f
 private const val TYPEWRITER_WINDOW_MS = 200
-private const val DEFAULT_CANVAS_LINE_SPACING_MULTIPLIER = 1.3f
+private const val DEFAULT_CANVAS_LINE_SPACING_MULTIPLIER = 1.45f
 private const val DEFAULT_PARAGRAPH_BREAK_DP = 4f
 
 private const val FALLBACK_MAX_TEXT_CHARS = 20_000
@@ -618,21 +621,20 @@ private fun renderNodeContent(
         
         // ========== 引用块：使用 Canvas 绘制文本 + 边框 ==========
         MarkdownProcessorType.BLOCK_QUOTE -> {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            width = 2.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp)
+            val barColor = MaterialTheme.colorScheme.outlineVariant
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = barColor,
+                            size = Size(3.dp.toPx(), size.height),
+                            cornerRadius = CornerRadius(2.dp.toPx())
                         )
-                        .padding(4.dp)
-                ) {
+                    }
+                    .padding(start = 14.dp, top = 2.dp, bottom = 2.dp)
+            ) {
                     val quoteText = content.lines().joinToString("\n") {
                         it.removePrefix("> ").removePrefix(">")
                     }
@@ -645,16 +647,15 @@ private fun renderNodeContent(
                         density = density,
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
             }
         }
         
         // ========== 分隔线 ==========
         MarkdownProcessorType.HORIZONTAL_RULE -> {
             HorizontalDivider(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
             )
         }
         
@@ -1246,27 +1247,25 @@ private fun calculateLayout(
             val level = determineHeaderLevel(content)
             val headerText = content.trimStart('#', ' ').trimAll()
             
-            // 减小标题字号：使用更小一级的字体
             val fontSize = when (level) {
-                1 -> headlineMediumSize  // 原：headlineLargeSize
-                2 -> headlineSmallSize   // 原：headlineMediumSize
-                3 -> titleLargeSize      // 原：headlineSmallSize
-                4 -> titleMediumSize     // 原：titleLargeSize
-                5 -> titleSmallSize      // 原：titleMediumSize
-                else -> bodyMediumSize   // 原：titleSmallSize
+                1 -> headlineSmallSize
+                2 -> titleLargeSize
+                3, 4 -> titleMediumSize
+                5 -> titleSmallSize
+                else -> bodyMediumSize
             }
-            
-            // 增大上下间距，提高可读性
+
+            // 标题上方留白大于下方，让段落分组清楚
             val topPadding = when (level) {
-                1 -> 12f  // 原：8f
-                2 -> 10f  // 原：6f
-                3 -> 8f   // 原：4f
-                else -> 6f // 原：3f
+                1 -> 20f
+                2 -> 18f
+                3 -> 14f
+                else -> 10f
             } * density.density
-            
+
             val bottomPadding = when (level) {
-                1, 2 -> 4f  // 原：2f
-                else -> 2f  // 原：1f
+                1, 2 -> 8f
+                else -> 6f
             }
             val bottomPaddingPx = bottomPadding * density.density
             
@@ -1330,8 +1329,8 @@ private fun calculateLayout(
                 itemContent.substring(startIndex)
             } ?: itemContent
             
-            val startPadding = 4f * density.density
-            val markerEndPadding = 4f * density.density
+            val startPadding = 6f * density.density
+            val markerEndPadding = 8f * density.density
             
             val textSizePx = with(density) { bodyMediumSize.toPx() }
             val boldPaint = PaintCache.getPaint(textColor, textSizePx, boldTypeface)
@@ -1406,7 +1405,7 @@ private fun calculateLayout(
             
             // 最后一个节点不添加底部间距
             if (!isLastNode) {
-                currentY += 2f * density.density
+                currentY += 6f * density.density
             }
         }
         
@@ -1418,8 +1417,8 @@ private fun calculateLayout(
                 itemContent.substring(startIndex)
             } ?: itemContent
             
-            val startPadding = 4f * density.density
-            val markerEndPadding = 4f * density.density
+            val startPadding = 6f * density.density
+            val markerEndPadding = 8f * density.density
             
             val textSizePx = with(density) { bodyMediumSize.toPx() }
             val textPaint = PaintCache.getTextPaint(
@@ -1494,7 +1493,7 @@ private fun calculateLayout(
             
             // 最后一个节点不添加底部间距
             if (!isLastNode) {
-                currentY += 2f * density.density
+                currentY += 6f * density.density
             }
         }
         

@@ -56,8 +56,8 @@ import kotlin.math.exp
 
 private val TABLE_MIN_COLUMN_WIDTH = 80.dp
 private val TABLE_MAX_COLUMN_WIDTH = 320.dp
-private val TABLE_CELL_HORIZONTAL_PADDING = 8.dp
-private val TABLE_CELL_VERTICAL_PADDING = 8.dp
+private val TABLE_CELL_HORIZONTAL_PADDING = 12.dp
+private val TABLE_CELL_VERTICAL_PADDING = 11.dp
 private val TABLE_OUTER_VERTICAL_PADDING = 8.dp
 private val TABLE_CORNER_RADIUS = 4.dp
 private val TABLE_BORDER_WIDTH = 1.dp
@@ -356,42 +356,17 @@ fun EnhancedTableBlock(
                     }
         ) {
             translate(left = -scrollOffsetPx, top = 0f) {
-                drawRoundRect(
-                    color = borderColor,
-                    size = Size(renderLayout.totalWidthPx.toFloat(), renderLayout.totalHeightPx.toFloat()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx),
-                    style = Stroke(width = outerBorderWidthPx)
-                )
-
                 var currentY = 0f
                 renderLayout.rowHeightsPx.forEachIndexed { rowIndex, rowHeightPx ->
                     var currentX = 0f
                     renderLayout.columnWidthsPx.forEachIndexed { colIndex, colWidthPx ->
                         val cell = renderLayout.cells[rowIndex][colIndex]
 
-                        if (cell.isHeader) {
-                            drawRect(
-                                color = headerBackground,
-                                topLeft = Offset(currentX, currentY),
-                                size = Size(colWidthPx.toFloat(), rowHeightPx.toFloat())
-                            )
-                        }
-
                         if (rowIndex > 0) {
                             drawLine(
                                 color = borderColor,
                                 start = Offset(currentX, currentY),
                                 end = Offset(currentX + colWidthPx, currentY),
-                                strokeWidth = gridLineWidthPx,
-                                cap = StrokeCap.Square
-                            )
-                        }
-
-                        if (colIndex > 0) {
-                            drawLine(
-                                color = borderColor,
-                                start = Offset(currentX, currentY),
-                                end = Offset(currentX, currentY + rowHeightPx),
                                 strokeWidth = gridLineWidthPx,
                                 cap = StrokeCap.Square
                             )

@@ -89,6 +89,7 @@ internal fun CanvasMonospaceCodeBlockBody(
     autoWrapEnabled: Boolean,
     maxScrollableHeight: Dp,
     modifier: Modifier = Modifier,
+    isDark: Boolean = true,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -162,11 +163,11 @@ internal fun CanvasMonospaceCodeBlockBody(
             }
         }
     val defaultTextColorArgb =
-        remember(highlightedLines) {
-            if (highlightedLines != null) {
-                CodeDefaultTextColor.toArgb()
-            } else {
-                Color.White.toArgb()
+        remember(highlightedLines, isDark) {
+            when {
+                !isDark -> Color(0xFF24292F).toArgb()
+                highlightedLines != null -> CodeDefaultTextColor.toArgb()
+                else -> Color.White.toArgb()
             }
         }
 
@@ -605,7 +606,7 @@ internal fun CanvasMonospaceCodeBlockBody(
                 }
 
                 drawRect(
-                    color = Color(0xFF252526),
+                    color = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF4F4F4),
                     size =
                         androidx.compose.ui.geometry.Size(
                             width = gutterWidthPx,

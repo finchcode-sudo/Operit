@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.common.markdown
 
+import androidx.compose.ui.graphics.luminance
 import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.compose.foundation.background
@@ -103,9 +104,10 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     // 处理HTML预览切换
     val handleToggleHtml: () -> Unit = { showRenderedHtml = !showRenderedHtml }
 
-    // 暗色代码块背景颜色
-    val codeBlockBackground = Color(0xFF1E1E1E) // VS Code 暗色主题背景色
-    val toolbarBackground = Color(0xFF252526) // 比背景稍亮一点的颜色
+    // 代码块跟随主题：浅色用浅灰卡片，深色沿用 VS Code 配色
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val codeBlockBackground = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF4F4F4)
+    val toolbarBackground = codeBlockBackground
 
     // 直接从 `code` prop 派生行列表。
     // 这种方法比使用 LaunchedEffect 和 mutableStateListOf 更稳定，
@@ -113,15 +115,15 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val codeLines = remember(code) { code.lines() }
 
     // 缓存已计算过的行，避免重复创建
-    val lineCache = remember { mutableMapOf<String, AnnotatedString>() }
+    val lineCache = remember(isDark) { mutableMapOf<String, AnnotatedString>() }
     val highlightedLines =
-        remember(codeLines, language, preferStreamingBody) {
+        remember(codeLines, language, preferStreamingBody, isDark) {
             if (preferStreamingBody) {
                 emptyList()
             } else {
                 codeLines.map { line ->
                     val cacheKey = "$language:$line"
-                    lineCache[cacheKey] ?: highlightSyntaxLine(line, language).also {
+                    lineCache[cacheKey] ?: highlightSyntaxLine(line, language, isDark).also {
                         lineCache[cacheKey] = it
                     }
                 }
@@ -138,10 +140,10 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
+            .padding(vertical = 8.dp)
             .semantics { contentDescription = accessibilityDesc },
         color = codeBlockBackground,
-        shape = RoundedCornerShape(4.dp)
+        shape = RoundedCornerShape(16.dp)
     ) {
         Column {
             // 顶部工具栏
@@ -281,6 +283,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                     codeLines = codeLines,
                     highlightedLines = if (preferStreamingBody) null else highlightedLines,
                     autoWrapEnabled = autoWrapEnabled,
+                    isDark = isDark,
                     maxScrollableHeight = maxScrollableHeight,
                 )
             }
@@ -745,15 +748,15 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
 }
 
 /** 处理单行代码的语法高亮 */
-private fun highlightSyntaxLine(line: String, language: String): AnnotatedString {
+private fun highlightSyntaxLine(line: String, language: String, isDark: Boolean): AnnotatedString {
     // 夜间模式语法高亮颜色
-    val keywordColor = Color(0xFF569CD6) // 蓝色 - 关键字
-    val stringColor = Color(0xFFCE9178) // 橙红色 - 字符串
-    val commentColor = Color(0xFF6A9955) // 绿色 - 注释
-    val numberColor = Color(0xFFB5CEA8) // 淡绿色 - 数字
-    val typeColor = Color(0xFF4EC9B0) // 青色 - 类型
-    val functionColor = Color(0xFFDCDCAA) // 黄色 - 函数
-    val textColor = Color(0xFFD4D4D4) // 浅灰色 - 普通文本
+    val keywordColor = if (isDark) Color(0xFF569CD6) else Color(0xFF0550AE)
+    val stringColor = if (isDark) Color(0xFFCE9178) else Color(0xFFA31515)
+    val commentColor = if (isDark) Color(0xFF6A9955) else Color(0xFF57803F)
+    val numberColor = if (isDark) Color(0xFFB5CEA8) else Color(0xFF0B7261)
+    val typeColor = if (isDark) Color(0xFF4EC9B0) else Color(0xFF8250DF)
+    val functionColor = if (isDark) Color(0xFFDCDCAA) else Color(0xFF795E26)
+    val textColor = if (isDark) Color(0xFFD4D4D4) else Color(0xFF24292F)
 
     return buildAnnotatedString {
         when (language.lowercase()) {
