@@ -1,5 +1,23 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import android.content.Intent
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -694,6 +712,9 @@ private fun MessageItem(
     bubbleAiContentPaddingRight: Float = 12f,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
+    // AI 消息长按只给"复制 / 全选"，其余操作从操作栏的三个竖点进
+    var menuFromLongPress by remember { mutableStateOf(false) }
+    var selectAllInPreview by remember { mutableStateOf(false) }
     var showMessageInfoDialog by remember { mutableStateOf(false) }
     var showHiddenUserMessageDialog by remember { mutableStateOf(false) }
     var showDeleteMessageConfirmDialog by remember { mutableStateOf(false) }
@@ -720,6 +741,40 @@ private fun MessageItem(
             message = message
         )
 
+    fun openMessageMenu(fromLongPress: Boolean) {
+        pluginMenuItems =
+            if (!isHiddenUserMessage) {
+                ChatMessageMenuItemRegistry.createMenuItems(buildPluginMenuItemParams())
+            } else {
+                emptyList()
+            }
+        menuFromLongPress = fromLongPress
+        showContextMenu = true
+    }
+
+    fun withPlainText(action: (String) -> Unit) {
+        coroutineScope.launch {
+            val source = cleanMessageContentForCopy(message.content)
+            val text = withContext(Dispatchers.Default) {
+                markdownToPlainTextForCopy(source) { formulas ->
+                    LatexMathMlConverter.convertAll(context, formulas)
+                }
+            }
+            action(text)
+        }
+    }
+
+    val clipboardManager = LocalClipboardManager.current
+    fun copyPlainText() = withPlainText { text ->
+        clipboardManager.setText(AnnotatedString(text))
+        onCopyMessage?.invoke(message)
+        Toast.makeText(
+            context,
+            context.getString(R.string.message_copied_to_clipboard),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     Box(
         modifier =
         Modifier
@@ -744,15 +799,7 @@ private fun MessageItem(
                 },
                 onLongClick = { 
                     if (!isMultiSelectMode && isActionable) {
-                        pluginMenuItems =
-                            if (!isHiddenUserMessage) {
-                                ChatMessageMenuItemRegistry.createMenuItems(
-                                    buildPluginMenuItemParams()
-                                )
-                            } else {
-                                emptyList()
-                            }
-                        showContextMenu = true
+                        openMessageMenu(fromLongPress = true)
                     }
                 },
             ),
@@ -816,6 +863,29 @@ private fun MessageItem(
                 }
             }
 
+            if (message.sender == "ai" && message.contentStream == null &&
+                !isMultiSelectMode && !isHidden
+            ) {
+                AiMessageActionBar(
+                    messageKey = message.timestamp,
+                    onCopy = { copyPlainText() },
+                    onShare = {
+                        withPlainText { text ->
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, text)
+                            context.startActivity(
+                                Intent.createChooser(send, null)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    onSpeak = { onSpeakMessage?.invoke(message.content) },
+                    onRegenerate = { onRegenerateMessage?.invoke(index) },
+                    onMore = { openMessageMenu(fromLongPress = false) },
+                )
+            }
+
             if (message.sender == "ai" &&
                 (
                     message.variantCount > 1 ||
@@ -850,7 +920,32 @@ private fun MessageItem(
                 dismissOnClickOutside = true
             )
         ) {
-            if (!isHiddenUserMessage) {
+            if (message.sender == "ai" && menuFromLongPress) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_action_copy)) },
+                    leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)) },
+                    onClick = {
+                        showContextMenu = false
+                        copyPlainText()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_action_select_all)) },
+                    leadingIcon = { Icon(Icons.Default.SelectAll, null, Modifier.size(16.dp)) },
+                    onClick = {
+                        showContextMenu = false
+                        selectAllInPreview = true
+                        copyPreviewContent = MessageCopyContent(
+                            markdownSource = cleanMessageContentForCopy(message.content),
+                            xmlSource = cleanMessageContentForXmlCopy(message.content),
+                        )
+                    },
+                )
+                return@DropdownMenu
+            }
+
+            // AI 消息的复制、朗读、重新生成已经在操作栏上
+            if (!isHiddenUserMessage && message.sender != "ai") {
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -860,6 +955,7 @@ private fun MessageItem(
                         )
                     },
                     onClick = {
+                        selectAllInPreview = false
                         copyPreviewContent = MessageCopyContent(
                             markdownSource = cleanMessageContentForCopy(message.content),
                             xmlSource = cleanMessageContentForXmlCopy(message.content),
@@ -1005,28 +1101,6 @@ private fun MessageItem(
                     modifier = Modifier.height(36.dp)
                 )
             } else if (message.sender == "ai") {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(id = R.string.chat_regenerate_single),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 13.sp
-                        )
-                    },
-                    onClick = {
-                        onRegenerateMessage?.invoke(index)
-                        showContextMenu = false
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(id = R.string.chat_regenerate_single),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.height(36.dp)
-                )
                 // 修改记忆选项
                 DropdownMenuItem(
                     text = {
@@ -1278,7 +1352,8 @@ private fun MessageItem(
         copyPreviewContent?.let { previewContent ->
             MessageCopyPreviewBottomSheet(
                 content = previewContent,
-                onDismiss = { copyPreviewContent = null }
+                onDismiss = { copyPreviewContent = null },
+                selectAll = selectAllInPreview
             )
         }
 
@@ -1288,6 +1363,47 @@ private fun MessageItem(
                 onDismiss = { toolPkgDialogRequest = null }
             )
         }
+    }
+}
+
+/** AI 回复下方的操作栏：复制、分享、朗读、赞、踩、重新生成、更多。 */
+@Composable
+private fun AiMessageActionBar(
+    messageKey: Long,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onSpeak: () -> Unit,
+    onRegenerate: () -> Unit,
+    onMore: () -> Unit,
+) {
+    // 1 = 赞，-1 = 踩；只在界面上记录
+    var vote by rememberSaveable(messageKey) { mutableStateOf(0) }
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+
+    @Composable
+    fun Action(icon: ImageVector, label: Int, onClick: () -> Unit) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick),
+        ) {
+            Icon(icon, stringResource(label), tint = tint, modifier = Modifier.size(18.dp))
+        }
+    }
+
+    Row(modifier = Modifier.padding(start = 8.dp, top = 2.dp)) {
+        Action(Icons.Outlined.ContentCopy, R.string.chat_action_copy, onCopy)
+        Action(Icons.Outlined.Share, R.string.chat_action_share, onShare)
+        Action(Icons.AutoMirrored.Outlined.VolumeUp, R.string.read_message, onSpeak)
+        Action(
+            if (vote == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+            R.string.chat_action_like,
+        ) { vote = if (vote == 1) 0 else 1 }
+        Action(
+            if (vote == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+            R.string.chat_action_dislike,
+        ) { vote = if (vote == -1) 0 else -1 }
+        Action(Icons.Outlined.Refresh, R.string.chat_regenerate_single, onRegenerate)
+        Action(Icons.Outlined.MoreVert, R.string.chat_action_more, onMore)
     }
 }
 
@@ -1304,6 +1420,7 @@ private const val COPY_PREVIEW_SHEET_HEIGHT_FRACTION = 0.7f
 private fun MessageCopyPreviewBottomSheet(
     content: MessageCopyContent,
     onDismiss: () -> Unit,
+    selectAll: Boolean = false,
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -1382,9 +1499,21 @@ private fun MessageCopyPreviewBottomSheet(
                     CircularProgressIndicator()
                 }
             } else {
+                var fieldValue by remember(displayedText) {
+                    mutableStateOf(
+                        TextFieldValue(
+                            displayedText,
+                            if (selectAll) TextRange(0, displayedText.length) else TextRange.Zero
+                        )
+                    )
+                }
+                val focusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    if (selectAll) focusRequester.requestFocus()
+                }
                 BasicTextField(
-                    value = displayedText,
-                    onValueChange = {},
+                    value = fieldValue,
+                    onValueChange = { fieldValue = it },
                     readOnly = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = MaterialTheme.colorScheme.onSurface
@@ -1396,6 +1525,7 @@ private fun MessageCopyPreviewBottomSheet(
                         .weight(1f, fill = false)
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
+                        .focusRequester(focusRequester)
                 )
             }
             Row(

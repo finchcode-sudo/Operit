@@ -8612,4 +8612,10 @@
     <string name="automation_action_input">Type \"%1$s\"</string>
     <string name="automation_action_key">Press key %1$s</string>
     <string name="automation_action_open_app">Open app</string>
+    <string name="chat_action_copy">Copy</string>
+    <string name="chat_action_select_all">Select all</string>
+    <string name="chat_action_share">Share</string>
+    <string name="chat_action_like">Like</string>
+    <string name="chat_action_dislike">Dislike</string>
+    <string name="chat_action_more">More</string>
 </resources>
