@@ -35,12 +35,11 @@ fun RainbowBorderOverlay() {
     )
 
     val rainbowColors = listOf(
-        Color(0xFFFF5F6D),
-        Color(0xFFFFC371),
-        Color(0xFF47CF73),
-        Color(0xFF00C6FF),
-        Color(0xFF845EF7),
-        Color(0xFFFF5F6D)
+        Color(0xFF4B3FD6),
+        Color(0xFF7C6CF2),
+        Color(0xFF4FA8FF),
+        Color(0xFF38C6D9),
+        Color(0xFF4B3FD6)
     )
 
     Canvas(modifier = Modifier.fillMaxSize()) {

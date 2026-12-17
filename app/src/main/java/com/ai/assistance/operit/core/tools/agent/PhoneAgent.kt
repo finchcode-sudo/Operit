@@ -134,6 +134,7 @@ class PhoneAgent(
         get() = _contextHistory.toList()
 
     private var pauseFlow: StateFlow<Boolean>? = null
+    private val interjections = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     private val requiresVirtualScreen: Boolean = agentId.isNotBlank() && agentId != "default"
     private val isMainScreenAgent: Boolean = agentId.isBlank() || agentId == "default"
@@ -427,7 +428,8 @@ class PhoneAgent(
                         PhoneAgentJobRegistry.cancelAgent(agentId, "User cancelled UI automation")
                         job?.cancel(CancellationException("User cancelled UI automation"))
                     },
-                    onToggleTakeOver = { isPaused -> pausedMutable?.value = isPaused }
+                    onToggleTakeOver = { isPaused -> pausedMutable?.value = isPaused },
+                    onInterject = { interjections.add(it) }
                 )
             }
 
@@ -442,10 +444,7 @@ class PhoneAgent(
             val firstAction = result.action
             val firstStatusText = when {
                 result.finished -> result.message ?: context.getString(R.string.phone_agent_completed)
-                firstAction != null && firstAction.metadata == "do" -> {
-                    val actionName = firstAction.actionName ?: ""
-                    if (actionName.isNotEmpty()) context.getString(R.string.phone_agent_executing_action, actionName) else context.getString(R.string.phone_agent_executing)
-                }
+                firstAction != null && firstAction.metadata == "do" -> describeAgentAction(firstAction)
                 else -> context.getString(R.string.phone_agent_thinking)
             }
 
@@ -486,7 +485,8 @@ class PhoneAgent(
                                 PhoneAgentJobRegistry.cancelAgent(agentId, "User cancelled UI automation")
                                 job?.cancel(CancellationException("User cancelled UI automation"))
                             },
-                            onToggleTakeOver = { isPaused -> pausedMutable?.value = isPaused }
+                            onToggleTakeOver = { isPaused -> pausedMutable?.value = isPaused },
+                    onInterject = { interjections.add(it) }
                         )
                         progressOverlay.updateProgress(stepCount, config.maxSteps, firstStatusText)
                         useShowerUi = false
@@ -511,10 +511,7 @@ class PhoneAgent(
                 val action = result.action
                 val statusText = when {
                     result.finished -> result.message ?: context.getString(R.string.phone_agent_completed)
-                    action != null && action.metadata == "do" -> {
-                        val actionName = action.actionName ?: ""
-                        if (actionName.isNotEmpty()) context.getString(R.string.phone_agent_executing_action, actionName) else context.getString(R.string.phone_agent_executing)
-                    }
+                    action != null && action.metadata == "do" -> describeAgentAction(action)
                     else -> context.getString(R.string.phone_agent_thinking)
                 }
 
@@ -545,7 +542,8 @@ class PhoneAgent(
                                     PhoneAgentJobRegistry.cancelAgent(agentId, "User cancelled UI automation")
                                     job?.cancel(CancellationException("User cancelled UI automation"))
                                 },
-                                onToggleTakeOver = { isPaused -> pausedMutable?.value = isPaused }
+                                onToggleTakeOver = { isPaused -> pausedMutable?.value = isPaused },
+                    onInterject = { interjections.add(it) }
                             )
                             progressOverlay.updateProgress(stepCount, config.maxSteps, statusText)
                             useShowerUi = false
@@ -593,6 +591,21 @@ class PhoneAgent(
         }
     }
 
+    private fun describeAgentAction(action: ParsedAgentAction): String {
+        val text = action.fields["text"].orEmpty().take(20)
+        return when (action.actionName) {
+            "Launch" -> context.getString(R.string.automation_action_launch, action.fields["app"].orEmpty())
+            "Tap", "Double Tap" -> context.getString(R.string.automation_action_tap)
+            "Long Press" -> context.getString(R.string.automation_action_long_press)
+            "Type", "Type_Name" -> context.getString(R.string.automation_action_type, text)
+            "Swipe" -> context.getString(R.string.automation_action_swipe)
+            "Back" -> context.getString(R.string.automation_action_back)
+            "Home" -> context.getString(R.string.automation_action_home)
+            "Wait" -> context.getString(R.string.automation_action_wait)
+            else -> context.getString(R.string.phone_agent_executing_action, action.actionName.orEmpty())
+        }
+    }
+
     /** Reset the agent state for a new task. */
     fun reset() {
         _contextHistory.clear()
@@ -620,7 +633,10 @@ class PhoneAgent(
             "** Screen Info **\n\n$screenInfo"
         }
 
-        _contextHistory.add("user" to userMessage)
+        val notes = generateSequence { interjections.poll() }.joinToString("\n")
+        _contextHistory.add(
+            "user" to if (notes.isEmpty()) userMessage else "$userMessage\n\n** User interjection **\n$notes"
+        )
 
         val responseStream = uiService.sendMessage(
             context = context,
@@ -648,6 +664,13 @@ class PhoneAgent(
         }
 
         if (parsedAction.metadata == "do") {
+            UIAutomationProgressOverlay.getInstance(context).updateProgress(
+                _stepCount,
+                config.maxSteps,
+                describeAgentAction(parsedAction),
+                thinking.orEmpty(),
+                parsedAction.fields["app"]
+            )
             awaitIfPaused()
             val execResult = actionHandler.executeAgentAction(parsedAction)
             if (execResult.shouldFinish) {

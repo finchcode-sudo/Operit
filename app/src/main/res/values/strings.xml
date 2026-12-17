@@ -8576,4 +8576,18 @@
     <string name="browser_live_take_control">操控浏览器</string>
     <string name="browser_live_watch_only">只看</string>
     <string name="browser_live_full">完整浏览器</string>
+    <string name="automation_step">第 %1$d 步</string>
+    <string name="automation_return">返回 Operit</string>
+    <string name="automation_interject_hint">插话：告诉 AI 换个做法…</string>
+    <string name="automation_to_ball">收成小球</string>
+    <string name="automation_hold_to_stop">按住暂停键或小球 1 秒可直接停止</string>
+    <string name="automation_stop">停止</string>
+    <string name="automation_action_launch">打开 %1$s</string>
+    <string name="automation_action_tap">点击</string>
+    <string name="automation_action_long_press">长按</string>
+    <string name="automation_action_type">输入「%1$s」</string>
+    <string name="automation_action_swipe">滑动</string>
+    <string name="automation_action_back">返回上一页</string>
+    <string name="automation_action_home">回到桌面</string>
+    <string name="automation_action_wait">等待页面</string>
 </resources>

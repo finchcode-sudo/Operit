@@ -24,11 +24,14 @@ class AgentActionOverlayHook(
     @Volatile private var shown = false
     @Volatile private var paused = false
     @Volatile private var blockUntil = 0L
+    @Volatile private var note: String? = null
 
     private val hideRunnable = Runnable {
         shown = false
         step = 0
         paused = false
+        note = null
+        overlay.setBorderEnabled(false)
         overlay.hide()
     }
 
@@ -57,10 +60,22 @@ class AgentActionOverlayHook(
                         blockUntil = System.currentTimeMillis() + STOP_WINDOW_MS
                         hideRunnable.run()
                     },
-                    onToggleTakeOver = { p -> paused = p },
+                    onToggleTakeOver = { p ->
+                        paused = p
+                        // 暂停期间浮条不能自己消失
+                        handler.removeCallbacks(hideRunnable)
+                        if (!p) handler.postDelayed(hideRunnable, IDLE_HIDE_MS)
+                    },
+                    onInterject = { note = it },
                 )
+                overlay.setBorderEnabled(true)
             }
-            overlay.updateProgress(step, 0, text)
+            overlay.updateProgress(
+                step,
+                0,
+                text,
+                targetApp = tool.parameters.firstOrNull { it.name == "package_name" }?.value
+            )
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to show action overlay", e)
         }
@@ -79,6 +94,12 @@ class AgentActionOverlayHook(
         if (System.currentTimeMillis() < blockUntil) {
             return AIToolHookDecision.Block(
                 "The user stopped the automation from the floating bar. Stop all phone actions now and tell the user you stopped."
+            )
+        }
+        note?.let {
+            note = null
+            return AIToolHookDecision.Block(
+                "The user sent this message from the floating bar, so this action was not run: $it\nFollow it and continue."
             )
         }
         return AIToolHookDecision.Allow

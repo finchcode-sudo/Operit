@@ -5,6 +5,8 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.content.Intent
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -101,7 +103,9 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     data class ProgressInfo(
         val currentStep: Int,
         val totalSteps: Int,
-        val statusText: String
+        val statusText: String,
+        val thinking: String = "",
+        val targetApp: String = ""
     )
 
     private var progressInfo by mutableStateOf<ProgressInfo?>(null)
@@ -109,6 +113,10 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     private var cancelCallback: (() -> Unit)? = null
     private var takeOverToggleCallback: ((Boolean) -> Unit)? = null
     private var borderEnabled = false
+    private var expanded by mutableStateOf(false)
+    private var isBall by mutableStateOf(false)
+    private var startedAt = 0L
+    private var interjectCallback: ((String) -> Unit)? = null
 
     private fun runOnMainThread(action: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -140,11 +148,10 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                     }
                     // 不获取输入焦点，但允许点击卡片区域
                     flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                     format = PixelFormat.TRANSLUCENT
-                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    y = (16 * context.resources.displayMetrics.density).toInt()
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    y = (4 * context.resources.displayMetrics.density).toInt()
                 }
 
                 layoutParams = params
@@ -158,19 +165,21 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                     setContent {
                         val info = progressInfo
                         val paused = isPaused
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            if (info != null) {
-                                ProgressCard(
-                                    info = info,
-                                    isPaused = paused,
-                                    onCancel = { cancelCallback?.invoke() },
-                                    onToggleTakeOver = { newPaused ->
-                                        isPaused = newPaused
-                                        takeOverToggleCallback?.invoke(newPaused)
-                                    },
-                                    onDragBy = { dy -> moveOverlayBy(dy) }
-                                )
-                            }
+                        if (info != null) {
+                            AutomationCapsule(
+                                info = info,
+                                isPaused = paused,
+                                expanded = expanded,
+                                isBall = isBall,
+                                startedAt = startedAt,
+                                onExpanded = { setPanel(expanded = it, ball = false) },
+                                onBall = { setPanel(expanded = false, ball = it) },
+                                onPause = { setPaused(it) },
+                                onStop = { cancelCallback?.invoke() },
+                                onReturn = { returnToApp() },
+                                onInterject = { interjectCallback?.invoke(it) },
+                                onDragBy = { dy -> moveOverlayBy(dy) }
+                            )
                         }
                     }
                 }
@@ -278,10 +287,16 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         totalSteps: Int,
         initialStatus: String,
         onCancel: () -> Unit,
-        onToggleTakeOver: (Boolean) -> Unit
+        onToggleTakeOver: (Boolean) -> Unit,
+        onInterject: (String) -> Unit = {}
     ) {
         runOnMainThread {
+            expanded = false
+            isBall = false
+            startedAt = SystemClock.elapsedRealtime()
+            interjectCallback = onInterject
             ensureOverlay()
+            setPanel(expanded = false, ball = false)
             cancelCallback = onCancel
             takeOverToggleCallback = onToggleTakeOver
             isPaused = false
@@ -296,11 +311,24 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         }
     }
 
-    fun updateProgress(currentStep: Int, totalSteps: Int, statusText: String) {
+    fun updateProgress(
+        currentStep: Int,
+        totalSteps: Int,
+        statusText: String,
+        thinking: String? = null,
+        targetApp: String? = null
+    ) {
         runOnMainThread {
             if (overlayView == null) return@runOnMainThread
             val safeCurrent = if (currentStep <= 0) 1 else currentStep
-            progressInfo = ProgressInfo(currentStep = safeCurrent, totalSteps = totalSteps, statusText = statusText)
+            val previous = progressInfo
+            progressInfo = ProgressInfo(
+                currentStep = safeCurrent,
+                totalSteps = totalSteps,
+                statusText = statusText,
+                thinking = thinking ?: previous?.thinking.orEmpty(),
+                targetApp = targetApp?.takeIf { it.isNotBlank() } ?: previous?.targetApp.orEmpty()
+            )
         }
     }
 
@@ -310,6 +338,9 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                 progressInfo = null
                 cancelCallback = null
                 takeOverToggleCallback = null
+                interjectCallback = null
+                expanded = false
+                isBall = false
                 isPaused = false
 
                 overlayView?.let { view ->
@@ -388,21 +419,8 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
             val view = overlayView ?: return@runOnMainThread
             val params = (view.layoutParams as? WindowManager.LayoutParams) ?: layoutParams ?: return@runOnMainThread
 
-            val displayMetrics = context.resources.displayMetrics
-            val screenHeight = displayMetrics.heightPixels
-            val viewHeight = if (view.height > 0) view.height else params.height
-            if (viewHeight <= 0) return@runOnMainThread
-
-            val statusBarHeight = getStatusBarHeight()
-            val bottomMarginPx = (16 * displayMetrics.density).toInt()
-
-            val currentTop = screenHeight - params.y - viewHeight
-            var newTop = currentTop + dy.toInt()
-            val minTop = statusBarHeight
-            val maxTop = (screenHeight - viewHeight - bottomMarginPx).coerceAtLeast(minTop)
-            newTop = newTop.coerceIn(minTop, maxTop)
-
-            params.y = screenHeight - newTop - viewHeight
+            val maxY = (context.resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0)
+            params.y = (params.y + dy.toInt()).coerceIn(0, maxY)
 
             try {
                 wm.updateViewLayout(view, params)
@@ -414,125 +432,41 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         }
     }
 
-    private fun getStatusBarHeight(): Int {
-        val resourceId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (resourceId > 0) context.resources.getDimensionPixelSize(resourceId) else 0
+    private fun setPaused(paused: Boolean) {
+        isPaused = paused
+        takeOverToggleCallback?.invoke(paused)
+    }
+
+    // 只有展开时窗口才能拿焦点（插话要打字），平时不抢目标应用的输入焦点
+    private fun setPanel(expanded: Boolean, ball: Boolean) {
+        this.expanded = expanded
+        isBall = ball
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        params.flags =
+            if (expanded) params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            else params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        params.width =
+            if (ball) WindowManager.LayoutParams.WRAP_CONTENT
+            else WindowManager.LayoutParams.MATCH_PARENT
+        try {
+            windowManager?.updateViewLayout(view, params)
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Error updating overlay panel", e)
+        }
+    }
+
+    private fun returnToApp() {
+        setPaused(true)
+        setPanel(expanded = false, ball = isBall)
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            context.startActivity(it)
+        }
     }
 }
 
 @Composable
 private fun FullscreenRainbowBorder() {
     RainbowBorderOverlay()
-}
-
-@Composable
-private fun ProgressCard(
-    info: UIAutomationProgressOverlay.ProgressInfo,
-    isPaused: Boolean,
-    onCancel: () -> Unit,
-    onToggleTakeOver: (Boolean) -> Unit,
-    onDragBy: (Float) -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        onDragBy(dragAmount.y)
-                    }
-                )
-            }
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Smartphone,
-                        contentDescription = stringResource(R.string.common_phone_agent),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = statusIconFor(info.statusText),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (info.totalSteps > 0) {
-                                    "${stringResource(R.string.common_phone_agent)} ${info.currentStep}/${info.totalSteps}"
-                                } else {
-                                    "${stringResource(R.string.common_phone_agent)} · ${info.currentStep}"
-                                },
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Text(
-                            text = info.statusText,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(onClick = { onToggleTakeOver(!isPaused) }) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            contentDescription = if (isPaused) stringResource(R.string.common_resume_agent) else stringResource(R.string.common_take_over),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.common_cancel),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun statusIconFor(statusText: String): ImageVector {
-    val text = statusText.lowercase()
-    return when {
-        text.contains("execut") -> Icons.Filled.PlayArrow
-        text.contains("done") || text.contains("success") -> Icons.Filled.CheckCircle
-        else -> Icons.Filled.Info
-    }
 }

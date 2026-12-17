@@ -8588,4 +8588,18 @@
     <string name="browser_live_take_control">Take control</string>
     <string name="browser_live_watch_only">Watch only</string>
     <string name="browser_live_full">Full browser</string>
+    <string name="automation_step">Step %1$d</string>
+    <string name="automation_return">Back to Operit</string>
+    <string name="automation_interject_hint">Tell the AI to change course…</string>
+    <string name="automation_to_ball">Shrink to ball</string>
+    <string name="automation_hold_to_stop">Hold pause or the ball for 1s to stop</string>
+    <string name="automation_stop">Stop</string>
+    <string name="automation_action_launch">Open %1$s</string>
+    <string name="automation_action_tap">Tap</string>
+    <string name="automation_action_long_press">Long press</string>
+    <string name="automation_action_type">Type “%1$s”</string>
+    <string name="automation_action_swipe">Swipe</string>
+    <string name="automation_action_back">Go back</string>
+    <string name="automation_action_home">Go home</string>
+    <string name="automation_action_wait">Waiting</string>
 </resources>
