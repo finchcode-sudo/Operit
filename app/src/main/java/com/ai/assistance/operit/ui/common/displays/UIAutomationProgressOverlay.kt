@@ -174,7 +174,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                                 startedAt = startedAt,
                                 onExpanded = { setPanel(expanded = it, ball = false) },
                                 onBall = { setPanel(expanded = false, ball = it) },
-                                onPause = { setPaused(it) },
+                                onPause = { applyPaused(it) },
                                 onStop = { cancelCallback?.invoke() },
                                 onReturn = { returnToApp() },
                                 onInterject = { interjectCallback?.invoke(it) },
@@ -432,7 +432,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         }
     }
 
-    private fun setPaused(paused: Boolean) {
+    private fun applyPaused(paused: Boolean) {
         isPaused = paused
         takeOverToggleCallback?.invoke(paused)
     }
@@ -457,7 +457,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     }
 
     private fun returnToApp() {
-        setPaused(true)
+        applyPaused(true)
         setPanel(expanded = false, ball = isBall)
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
