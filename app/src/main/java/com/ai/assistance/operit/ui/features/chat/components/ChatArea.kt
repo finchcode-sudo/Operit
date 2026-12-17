@@ -1,5 +1,11 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import android.os.SystemClock
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.util.TypedValue
 import android.widget.TextView
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -811,7 +817,11 @@ private fun MessageItem(
                         if (message.sender == "ai" && !isHiddenUserMessage &&
                             message.contentStream == null
                         ) {
-                            withPlainText { selectableText = it }
+                            withPlainText {
+                                // 去掉没闭合的残缺工具标签
+                                selectableText =
+                                    it.replace(Regex("<tool[\\w]*\\b[^>]*>[\\s\\S]*$"), "").trimEnd()
+                            }
                         } else {
                             openMessageMenu()
                         }
@@ -1407,7 +1417,7 @@ private fun AiMessageActionBar(
 
 /**
  * 用系统 TextView 原地显示消息文字，自带拖动光标和"复制 / 全选"工具条。
- * 正文平时是画在 Canvas 上的，没法直接划选。
+ * 正文平时是画在 Canvas 上的，没法直接划选。工具条关掉且没有选区时自动变回排版。
  */
 @Composable
 private fun SelectableMessageText(
@@ -1417,35 +1427,49 @@ private fun SelectableMessageText(
     onDone: () -> Unit,
 ) {
     val fontSize = MaterialTheme.typography.bodyMedium.fontSize.value
-    Column(modifier = Modifier.fillMaxWidth()) {
-        AndroidView(
-            modifier = Modifier.fillMaxWidth(),
-            factory = { context ->
-                TextView(context).apply {
-                    val side = (16 * resources.displayMetrics.density).toInt()
-                    setPadding(side, 0, side, 0)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize)
-                    setLineSpacing(0f, 1.3f)
-                    setTextColor(color.toArgb())
-                    this.text = text
-                    // 等挂到窗口、排好版后再打开可选，然后选中刚才长按处的词
-                    postDelayed({
-                        setTextIsSelectable(true)
-                        requestFocus()
-                        post {
-                            performLongClick(
-                                pressPosition.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()),
-                                pressPosition.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat()),
-                            )
+    AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { context ->
+            TextView(context).apply {
+                val side = (16 * resources.displayMetrics.density).toInt()
+                setPadding(side, 0, side, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize)
+                setLineSpacing(0f, 1.3f)
+                setTextColor(color.toArgb())
+                this.text = text
+                val view = this
+                // 等挂到窗口、排好版后打开可选，再模拟一次长按：系统会选中该处的词并弹出工具条
+                postDelayed({
+                    view.setTextIsSelectable(true)
+                    view.customSelectionActionModeCallback = object : ActionMode.Callback {
+                        override fun onCreateActionMode(mode: ActionMode, menu: Menu) = true
+                        override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+                        override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
+                        override fun onDestroyActionMode(mode: ActionMode) {
+                            view.postDelayed({ if (!view.hasSelection()) onDone() }, 300)
                         }
-                    }, 150)
-                }
-            },
-        )
-        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) {
-            Text(stringResource(R.string.complete))
-        }
-    }
+                    }
+                    view.setOnClickListener { if (!view.hasSelection()) onDone() }
+                    view.requestFocus()
+                    view.post {
+                        val x = pressPosition.x.coerceIn(0f, (view.width - 1).coerceAtLeast(0).toFloat())
+                        val y = pressPosition.y.coerceIn(0f, (view.height - 1).coerceAtLeast(0).toFloat())
+                        val start = SystemClock.uptimeMillis()
+                        fun send(action: Int) {
+                            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y, 0)
+                            view.dispatchTouchEvent(event)
+                            event.recycle()
+                        }
+                        send(MotionEvent.ACTION_DOWN)
+                        view.postDelayed(
+                            { send(MotionEvent.ACTION_UP) },
+                            ViewConfiguration.getLongPressTimeout() + 100L,
+                        )
+                    }
+                }, 150)
+            }
+        },
+    )
 }
 
 private enum class MessageCopyMode {

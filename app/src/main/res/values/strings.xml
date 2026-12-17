@@ -8606,4 +8606,6 @@
     <string name="chat_action_dislike">踩</string>
     <string name="chat_action_more">更多</string>
     <string name="automation_action_tool">调用 %1$s</string>
+    <string name="automation_action_tap_on">点「%1$s」</string>
+    <string name="automation_action_long_press_on">长按「%1$s」</string>
 </resources>

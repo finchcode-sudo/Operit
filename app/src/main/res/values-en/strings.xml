@@ -8618,4 +8618,6 @@
     <string name="chat_action_dislike">Dislike</string>
     <string name="chat_action_more">More</string>
     <string name="automation_action_tool">Calling %1$s</string>
+    <string name="automation_action_tap_on">Tap “%1$s”</string>
+    <string name="automation_action_long_press_on">Long press “%1$s”</string>
 </resources>

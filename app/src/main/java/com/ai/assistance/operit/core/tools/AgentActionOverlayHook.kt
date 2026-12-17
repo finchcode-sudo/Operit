@@ -34,6 +34,9 @@ class AgentActionOverlayHook(
     // 最近实际调用过的工具，展开浮条可以看到
     private val history = ArrayDeque<String>()
 
+    // 上一次读到的屏幕，用来把点击坐标换成按钮文字
+    @Volatile private var lastPage: SimplifiedUINode? = null
+
     private val hideRunnable = Runnable {
         shown = false
         step = 0
@@ -133,6 +136,7 @@ class AgentActionOverlayHook(
         // 读屏结果里带有当前应用的包名，用来显示它的名字和图标
         val page = result.result as? UIPageResultData ?: return
         targetApp = page.packageName
+        lastPage = page.uiElements
         overlay.updateProgress(
             step,
             0,
@@ -165,7 +169,10 @@ class AgentActionOverlayHook(
         val command = tool.param("command") ?: return null
         val match = SHELL_ACTION.find(command) ?: return null
         val id = when (match.groupValues[1]) {
-            "tap" -> R.string.automation_action_tap
+            "tap" -> {
+                val at = Regex("""tap\s+(\d+)\s+(\d+)""").find(command)?.groupValues
+                return tapText(at?.get(1)?.toIntOrNull(), at?.get(2)?.toIntOrNull(), longPress = false)
+            }
             "swipe" -> {
                 val n = Regex("""swipe\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)""").find(command)
                     ?.groupValues?.drop(1)?.map { it.toFloat() }
@@ -194,11 +201,70 @@ class AgentActionOverlayHook(
     private fun AITool.param(name: String) =
         parameters.firstOrNull { it.name == name }?.value?.takeIf { it.isNotBlank() }
 
+    /** "点「发送」"；找不到文字时退回坐标。 */
+    private fun tapText(x: Int?, y: Int?, longPress: Boolean): String {
+        val plain = if (longPress) R.string.automation_action_long_press else R.string.automation_action_tap
+        if (x == null || y == null) return appContext.getString(plain)
+        val label = labelAt(x, y)
+        return if (label != null) {
+            appContext.getString(
+                if (longPress) R.string.automation_action_long_press_on else R.string.automation_action_tap_on,
+                label.short()
+            )
+        } else {
+            "${appContext.getString(plain)} ($x, $y)"
+        }
+    }
+
+    /** 从包含该点的最小控件往外找文字；太大的容器不算，避免张冠李戴。 */
+    private fun labelAt(x: Int, y: Int): String? {
+        val root = lastPage ?: return null
+        val hits = mutableListOf<Pair<Long, SimplifiedUINode>>()
+        var screen = 0L
+        fun walk(node: SimplifiedUINode) {
+            bounds(node.bounds)?.let { b ->
+                val area = (b[2] - b[0]).toLong() * (b[3] - b[1])
+                screen = maxOf(screen, area)
+                if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) hits.add(area to node)
+            }
+            node.children.forEach(::walk)
+        }
+        walk(root)
+        return hits.sortedBy { it.first }
+            .takeWhile { it.first <= screen / 6 }
+            .firstNotNullOfOrNull { firstLabel(it.second) }
+    }
+
+    private fun firstLabel(node: SimplifiedUINode): String? =
+        node.text?.takeIf { it.isNotBlank() }
+            ?: node.contentDesc?.takeIf { it.isNotBlank() }
+            ?: node.children.firstNotNullOfOrNull { firstLabel(it) }
+
+    private fun bounds(text: String?): List<Int>? =
+        text?.let { Regex("-?\\d+").findAll(it).map { m -> m.value.toInt() }.toList() }
+            ?.takeIf { it.size == 4 }
+
+    private fun String.short() = replace('\n', ' ').let { if (it.length > 12) it.take(12) + "…" else it }
+
     private fun actionText(tool: AITool): String {
         fun s(id: Int, vararg args: Any) = appContext.getString(id, *args)
         return when (tool.name) {
-            "tap", "click_element" -> s(R.string.automation_action_tap)
-            "long_press" -> s(R.string.automation_action_long_press)
+            "tap", "long_press" -> tapText(
+                tool.param("x")?.toFloatOrNull()?.toInt(),
+                tool.param("y")?.toFloatOrNull()?.toInt(),
+                longPress = tool.name == "long_press"
+            )
+            "click_element" -> {
+                val own = tool.param("text") ?: tool.param("contentDesc")
+                val at = bounds(tool.param("bounds"))
+                when {
+                    own != null -> s(R.string.automation_action_tap_on, own.short())
+                    at != null -> tapText((at[0] + at[2]) / 2, (at[1] + at[3]) / 2, longPress = false)
+                    else -> tool.param("resourceId")?.let {
+                        s(R.string.automation_action_tap_on, it.substringAfterLast('/').short())
+                    } ?: s(R.string.automation_action_tap)
+                }
+            }
             "swipe" -> {
                 val dx = (tool.param("end_x")?.toFloatOrNull() ?: 0f) -
                     (tool.param("start_x")?.toFloatOrNull() ?: 0f)
