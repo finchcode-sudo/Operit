@@ -794,7 +794,9 @@ private fun MessageItem(
                     )
                 } else Modifier
             )
-            .combinedClickable(
+            // 选字时不能挂长按手势，否则它会抢走文字框的触摸
+            .then(
+                if (selectableText != null) Modifier else Modifier.combinedClickable(
                 interactionSource = messageInteractionSource,
                 indication = null,
                 onClick = {
@@ -815,6 +817,7 @@ private fun MessageItem(
                         }
                     }
                 },
+            )
             ),
     ) {
         Column {
@@ -1425,15 +1428,17 @@ private fun SelectableMessageText(
                     setLineSpacing(0f, 1.3f)
                     setTextColor(color.toArgb())
                     this.text = text
-                    setTextIsSelectable(true)
-                    // 布局完成后，选中刚才长按处的词并弹出系统工具条
-                    post {
+                    // 等挂到窗口、排好版后再打开可选，然后选中刚才长按处的词
+                    postDelayed({
+                        setTextIsSelectable(true)
                         requestFocus()
-                        performLongClick(
-                            pressPosition.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()),
-                            pressPosition.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat()),
-                        )
-                    }
+                        post {
+                            performLongClick(
+                                pressPosition.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()),
+                                pressPosition.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat()),
+                            )
+                        }
+                    }, 150)
                 }
             },
         )
