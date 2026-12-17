@@ -31,6 +31,9 @@ class AgentActionOverlayHook(
     @Volatile private var lastAction: String? = null
     @Volatile private var targetApp: String? = null
 
+    // 最近实际调用过的工具，展开浮条可以看到
+    private val history = ArrayDeque<String>()
+
     private val hideRunnable = Runnable {
         shown = false
         step = 0
@@ -38,6 +41,7 @@ class AgentActionOverlayHook(
         note = null
         lastAction = null
         targetApp = null
+        synchronized(history) { history.clear() }
         overlay.setBorderEnabled(false)
         overlay.hide()
     }
@@ -45,7 +49,12 @@ class AgentActionOverlayHook(
     private fun isActionTool(name: String) = name in ACTION_TOOLS
 
     override fun onToolCallIntercept(tool: AITool): AIToolHookDecision {
-        if (!isActionTool(tool.name)) return AIToolHookDecision.Allow
+        val shellInput = shellInput(tool)
+        if (!isActionTool(tool.name) && shellInput == null) {
+            // 浮条已经出来时，其他工具也显示名字；不算一步，也不拦截
+            if (shown) showOtherTool(tool)
+            return AIToolHookDecision.Allow
+        }
 
         if (System.currentTimeMillis() < blockUntil) {
             return AIToolHookDecision.Block(
@@ -60,7 +69,7 @@ class AgentActionOverlayHook(
             val observing = tool.name in OBSERVE_TOOLS
             if (!observing) {
                 step += 1
-                lastAction = actionText(tool)
+                lastAction = shellInput ?: actionText(tool)
             }
             val text = lastAction ?: appContext.getString(R.string.automation_looking)
             tool.param("package_name")?.let { targetApp = it }
@@ -87,6 +96,7 @@ class AgentActionOverlayHook(
                 step,
                 0,
                 text,
+                thinking = record(tool),
                 targetApp = targetApp
             )
         } catch (e: Exception) {
@@ -131,6 +141,56 @@ class AgentActionOverlayHook(
         )
     }
 
+    private fun showOtherTool(tool: AITool) {
+        handler.removeCallbacks(hideRunnable)
+        overlay.updateProgress(
+            step,
+            0,
+            appContext.getString(R.string.automation_action_tool, tool.name),
+            thinking = record(tool),
+            targetApp = targetApp
+        )
+    }
+
+    /** 记一条调用记录，返回最新在前的整段文字。 */
+    private fun record(tool: AITool): String = synchronized(history) {
+        val detail = tool.param("command")?.let { " $it" }.orEmpty()
+        history.addFirst((tool.name + detail).take(80))
+        while (history.size > HISTORY_SIZE) history.removeLast()
+        history.joinToString("\n")
+    }
+
+    /** shell / 终端里用 input、am start 操作手机时，返回动作文字；否则返回 null。 */
+    private fun shellInput(tool: AITool): String? {
+        val command = tool.param("command") ?: return null
+        val match = SHELL_ACTION.find(command) ?: return null
+        val id = when (match.groupValues[1]) {
+            "tap" -> R.string.automation_action_tap
+            "swipe" -> {
+                val n = Regex("""swipe\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)""").find(command)
+                    ?.groupValues?.drop(1)?.map { it.toFloat() }
+                when {
+                    n == null -> R.string.automation_action_swipe_up
+                    abs(n[2] - n[0]) > abs(n[3] - n[1]) ->
+                        if (n[2] < n[0]) R.string.automation_action_swipe_left
+                        else R.string.automation_action_swipe_right
+                    n[3] < n[1] -> R.string.automation_action_swipe_up
+                    else -> R.string.automation_action_swipe_down
+                }
+            }
+            "text" -> return appContext.getString(
+                R.string.automation_action_input,
+                command.substringAfter("input text").trim().take(20)
+            )
+            "keyevent" -> return appContext.getString(
+                R.string.automation_action_key,
+                command.substringAfter("keyevent").trim().take(20)
+            )
+            else -> R.string.automation_action_open_app
+        }
+        return appContext.getString(id)
+    }
+
     private fun AITool.param(name: String) =
         parameters.firstOrNull { it.name == name }?.value?.takeIf { it.isNotBlank() }
 
@@ -162,14 +222,18 @@ class AgentActionOverlayHook(
     }
 
     override fun onToolExecutionFinished(tool: AITool) {
-        if (!isActionTool(tool.name) || !shown) return
+        if (!shown || paused) return
         handler.removeCallbacks(hideRunnable)
         handler.postDelayed(hideRunnable, IDLE_HIDE_MS)
     }
 
     private companion object {
         const val TAG = "AgentActionOverlayHook"
-        const val IDLE_HIDE_MS = 8000L
+        // 模型两步之间常常要想十几秒，太短会把上一个动作清掉
+        const val IDLE_HIDE_MS = 45_000L
+        const val HISTORY_SIZE = 20
+        val SHELL_ACTION =
+            Regex("""\b(?:input\s+(?:touchscreen\s+)?(tap|swipe|text|keyevent)|(am\s+start|monkey\s+-p))\b""")
         const val STOP_WINDOW_MS = 20000L
         const val PAUSE_MAX_MS = 10 * 60 * 1000L
         val OBSERVE_TOOLS = setOf("get_page_info", "capture_screenshot")

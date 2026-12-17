@@ -8605,4 +8605,5 @@
     <string name="chat_action_like">赞</string>
     <string name="chat_action_dislike">踩</string>
     <string name="chat_action_more">更多</string>
+    <string name="automation_action_tool">调用 %1$s</string>
 </resources>
