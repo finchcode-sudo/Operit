@@ -4,9 +4,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.ui.common.displays.UIAutomationProgressOverlay
 import com.ai.assistance.operit.util.AppLogger
+import kotlin.math.abs
 
 /**
  * 当 AI 直接调用点击 / 滑动 / 输入等手机操作工具时，在屏幕上方显示悬浮条：
@@ -25,12 +28,16 @@ class AgentActionOverlayHook(
     @Volatile private var paused = false
     @Volatile private var blockUntil = 0L
     @Volatile private var note: String? = null
+    @Volatile private var lastAction: String? = null
+    @Volatile private var targetApp: String? = null
 
     private val hideRunnable = Runnable {
         shown = false
         step = 0
         paused = false
         note = null
+        lastAction = null
+        targetApp = null
         overlay.setBorderEnabled(false)
         overlay.hide()
     }
@@ -49,8 +56,14 @@ class AgentActionOverlayHook(
 
         try {
             handler.removeCallbacks(hideRunnable)
-            step += 1
-            val text = describe(tool)
+            // 读屏幕 / 截图不算一步，也不覆盖上一个动作的文字
+            val observing = tool.name in OBSERVE_TOOLS
+            if (!observing) {
+                step += 1
+                lastAction = actionText(tool)
+            }
+            val text = lastAction ?: appContext.getString(R.string.automation_looking)
+            tool.param("package_name")?.let { targetApp = it }
             if (!shown) {
                 shown = true
                 overlay.show(
@@ -74,7 +87,7 @@ class AgentActionOverlayHook(
                 step,
                 0,
                 text,
-                targetApp = tool.parameters.firstOrNull { it.name == "package_name" }?.value
+                targetApp = targetApp
             )
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to show action overlay", e)
@@ -105,6 +118,49 @@ class AgentActionOverlayHook(
         return AIToolHookDecision.Allow
     }
 
+    override fun onToolExecutionResult(tool: AITool, result: ToolResult) {
+        if (!isActionTool(tool.name) || !shown) return
+        // 读屏结果里带有当前应用的包名，用来显示它的名字和图标
+        val page = result.result as? UIPageResultData ?: return
+        targetApp = page.packageName
+        overlay.updateProgress(
+            step,
+            0,
+            lastAction ?: appContext.getString(R.string.automation_looking),
+            targetApp = targetApp
+        )
+    }
+
+    private fun AITool.param(name: String) =
+        parameters.firstOrNull { it.name == name }?.value?.takeIf { it.isNotBlank() }
+
+    private fun actionText(tool: AITool): String {
+        fun s(id: Int, vararg args: Any) = appContext.getString(id, *args)
+        return when (tool.name) {
+            "tap", "click_element" -> s(R.string.automation_action_tap)
+            "long_press" -> s(R.string.automation_action_long_press)
+            "swipe" -> {
+                val dx = (tool.param("end_x")?.toFloatOrNull() ?: 0f) -
+                    (tool.param("start_x")?.toFloatOrNull() ?: 0f)
+                val dy = (tool.param("end_y")?.toFloatOrNull() ?: 0f) -
+                    (tool.param("start_y")?.toFloatOrNull() ?: 0f)
+                s(
+                    if (abs(dx) > abs(dy)) {
+                        if (dx < 0) R.string.automation_action_swipe_left
+                        else R.string.automation_action_swipe_right
+                    } else {
+                        if (dy < 0) R.string.automation_action_swipe_up
+                        else R.string.automation_action_swipe_down
+                    }
+                )
+            }
+            "set_input_text" -> s(R.string.automation_action_input, tool.param("text").orEmpty())
+            "press_key" -> s(R.string.automation_action_key, tool.param("key_code").orEmpty())
+            "start_app" -> s(R.string.automation_action_open_app)
+            else -> describe(tool)
+        }
+    }
+
     override fun onToolExecutionFinished(tool: AITool) {
         if (!isActionTool(tool.name) || !shown) return
         handler.removeCallbacks(hideRunnable)
@@ -116,6 +172,7 @@ class AgentActionOverlayHook(
         const val IDLE_HIDE_MS = 8000L
         const val STOP_WINDOW_MS = 20000L
         const val PAUSE_MAX_MS = 10 * 60 * 1000L
+        val OBSERVE_TOOLS = setOf("get_page_info", "capture_screenshot")
         val ACTION_TOOLS =
             setOf(
                 "tap",

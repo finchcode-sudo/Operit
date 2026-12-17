@@ -8590,4 +8590,14 @@
     <string name="automation_action_back">返回上一页</string>
     <string name="automation_action_home">回到桌面</string>
     <string name="automation_action_wait">等待页面</string>
+    <string name="automation_looking">Operit 正在看屏幕</string>
+    <string name="automation_action_tap">点击</string>
+    <string name="automation_action_long_press">长按</string>
+    <string name="automation_action_swipe_up">上滑</string>
+    <string name="automation_action_swipe_down">下滑</string>
+    <string name="automation_action_swipe_left">左滑</string>
+    <string name="automation_action_swipe_right">右滑</string>
+    <string name="automation_action_input">输入“%1$s”</string>
+    <string name="automation_action_key">按键 %1$s</string>
+    <string name="automation_action_open_app">打开应用</string>
 </resources>

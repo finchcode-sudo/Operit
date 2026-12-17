@@ -8602,4 +8602,14 @@
     <string name="automation_action_back">Go back</string>
     <string name="automation_action_home">Go home</string>
     <string name="automation_action_wait">Waiting</string>
+    <string name="automation_looking">Operit is looking at the screen</string>
+    <string name="automation_action_tap">Tap</string>
+    <string name="automation_action_long_press">Long press</string>
+    <string name="automation_action_swipe_up">Swipe up</string>
+    <string name="automation_action_swipe_down">Swipe down</string>
+    <string name="automation_action_swipe_left">Swipe left</string>
+    <string name="automation_action_swipe_right">Swipe right</string>
+    <string name="automation_action_input">Type \"%1$s\"</string>
+    <string name="automation_action_key">Press key %1$s</string>
+    <string name="automation_action_open_app">Open app</string>
 </resources>
