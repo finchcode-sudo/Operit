@@ -662,6 +662,9 @@ class ChatHistoryDelegate(
         }
     }
 
+    private fun ChatMessage.isOpeningStatement() =
+        sender == "ai" && provider.isBlank() && modelName.isBlank()
+
     private suspend fun syncOpeningStatementIfNoUserMessage(chatId: String) {
         AppLogger.d(TAG, "开始同步开场白，聊天ID: $chatId")
 
@@ -706,8 +709,24 @@ class ChatHistoryDelegate(
             }
             AppLogger.d(TAG, "获取角色卡信息 - 名称: $roleName, 开场白长度: ${opening.length}, 是否为空: ${opening.isBlank()}, 绑定角色卡: $boundCardName")
 
-            // 使用数据库中的消息作为基准，但优先使用内存中的消息（如果已加载）
-            val currentMessages = _chatHistory.value.toMutableList()
+            // 以数据库为准：内存里可能还没加载到刚写入的开场白，只看内存会重复添加
+            val currentMessages = chatHistoryManager.loadChatMessages(chatId).toMutableList()
+
+            // 清掉以前重复插入的开场白（没有用户消息时才会走到这里）
+            val first = currentMessages.firstOrNull { it.isOpeningStatement() }
+            if (first != null) {
+                val duplicates = currentMessages.filter {
+                    it !== first && it.isOpeningStatement() && it.content == first.content
+                }
+                if (duplicates.isNotEmpty()) {
+                    duplicates.forEach { chatHistoryManager.deleteMessage(chatId, it.timestamp) }
+                    currentMessages.removeAll(duplicates)
+                    if (chatId == _currentChatId.value) {
+                        setCurrentChatMessagesInMemory(currentMessages.toList())
+                    }
+                }
+            }
+
             val existingIndex = currentMessages.indexOfFirst { it.sender == "ai" }
             AppLogger.d(TAG, "当前消息数量: ${currentMessages.size}, 现有AI消息索引: $existingIndex")
 
@@ -720,7 +739,7 @@ class ChatHistoryDelegate(
                             AppLogger.d(TAG, "更新现有开场白消息 - 原内容长度: ${existing.content.length}, 新内容长度: ${opening.length}, 原角色名: ${existing.roleName}, 新角色名: $roleName")
                             val updated = existing.copy(content = opening, roleName = roleName)
                             currentMessages[existingIndex] = updated
-                            setCurrentChatMessagesInMemory(currentMessages)
+                            if (chatId == _currentChatId.value) setCurrentChatMessagesInMemory(currentMessages)
                             chatHistoryManager.updateMessage(chatId, updated)
                             AppLogger.d(TAG, "开场白消息更新完成")
                         } else {
@@ -733,7 +752,7 @@ class ChatHistoryDelegate(
                     if (isOpeningMessage) {
                         AppLogger.d(TAG, "开场白为空，删除现有AI开场白消息，时间戳: ${existing.timestamp}")
                         currentMessages.removeAt(existingIndex)
-                        setCurrentChatMessagesInMemory(currentMessages)
+                        if (chatId == _currentChatId.value) setCurrentChatMessagesInMemory(currentMessages)
                         chatHistoryManager.deleteMessage(chatId, existing.timestamp)
                         AppLogger.d(TAG, "AI消息删除完成")
                     } else {
@@ -751,7 +770,7 @@ class ChatHistoryDelegate(
                 )
                 AppLogger.d(TAG, "添加新开场白消息 - 时间戳: ${openingMessage.timestamp}, 角色名: $roleName, 内容长度: ${opening.length}")
                 currentMessages.add(openingMessage)
-                setCurrentChatMessagesInMemory(currentMessages)
+                if (chatId == _currentChatId.value) setCurrentChatMessagesInMemory(currentMessages)
                 chatHistoryManager.addMessage(chatId, openingMessage)
                 AppLogger.d(TAG, "开场白消息添加完成，当前消息总数: ${currentMessages.size}")
             } else {
@@ -834,8 +853,13 @@ class ChatHistoryDelegate(
                     provider = "", // 开场白不是AI生成，使用空值
                     modelName = "" // 开场白不是AI生成，使用空值
                 )
-                // 保存带开场白的消息到数据库
-                chatHistoryManager.addMessage(newChat.id, openingMessage)
+                // 保存带开场白的消息到数据库。新对话一旦成为当前对话，开场白同步可能同时在跑，
+                // 所以要拿同一把锁并先查一遍
+                historyUpdateMutex.withLock {
+                    if (chatHistoryManager.loadChatMessages(newChat.id).none { it.sender == "ai" }) {
+                        chatHistoryManager.addMessage(newChat.id, openingMessage)
+                    }
+                }
             }
             // --- 结束 ---
             
