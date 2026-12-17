@@ -201,38 +201,59 @@ class AgentActionOverlayHook(
     private fun AITool.param(name: String) =
         parameters.firstOrNull { it.name == name }?.value?.takeIf { it.isNotBlank() }
 
-    /** "点「发送」"；找不到文字时退回坐标。 */
+    /** "点「发送」"；找不到文字时取最近的文字，再不行只说大致位置，不显示数字。 */
     private fun tapText(x: Int?, y: Int?, longPress: Boolean): String {
         val plain = if (longPress) R.string.automation_action_long_press else R.string.automation_action_tap
         if (x == null || y == null) return appContext.getString(plain)
-        val label = labelAt(x, y)
+        val (label, pos) = labelAt(x, y)
         return if (label != null) {
             appContext.getString(
                 if (longPress) R.string.automation_action_long_press_on else R.string.automation_action_tap_on,
                 label.short()
             )
+        } else if (pos != null) {
+            appContext.getString(plain) + " " + pos
         } else {
-            "${appContext.getString(plain)} ($x, $y)"
+            appContext.getString(plain)
         }
     }
 
-    /** 从包含该点的最小控件往外找文字；太大的容器不算，避免张冠李戴。 */
-    private fun labelAt(x: Int, y: Int): String? {
-        val root = lastPage ?: return null
+    /** 返回 (控件文字, 大致位置)。先找包含该点的最小控件，再找最近的文字控件。 */
+    private fun labelAt(x: Int, y: Int): Pair<String?, String?> {
+        val root = lastPage ?: return null to null
         val hits = mutableListOf<Pair<Long, SimplifiedUINode>>()
+        val texts = mutableListOf<Triple<Long, Int, String>>()
         var screen = 0L
+        var maxX = 0
+        var maxY = 0
         fun walk(node: SimplifiedUINode) {
             bounds(node.bounds)?.let { b ->
                 val area = (b[2] - b[0]).toLong() * (b[3] - b[1])
                 screen = maxOf(screen, area)
+                maxX = maxOf(maxX, b[2])
+                maxY = maxOf(maxY, b[3])
                 if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) hits.add(area to node)
+                val own = node.text?.takeIf { it.isNotBlank() } ?: node.contentDesc?.takeIf { it.isNotBlank() }
+                if (own != null) {
+                    val dx = (x - (b[0] + b[2]) / 2).toLong()
+                    val dy = (y - (b[1] + b[3]) / 2).toLong()
+                    texts.add(Triple(dx * dx + dy * dy, maxOf(b[2] - b[0], b[3] - b[1]), own))
+                }
             }
             node.children.forEach(::walk)
         }
         walk(root)
-        return hits.sortedBy { it.first }
+        val inside = hits.sortedBy { it.first }
             .takeWhile { it.first <= screen / 6 }
             .firstNotNullOfOrNull { firstLabel(it.second) }
+        if (inside != null) return inside to null
+        val near = texts.minByOrNull { it.first }
+        val limit = if (maxX > 0) (maxX / 6L) else 200L
+        if (near != null && near.first <= limit * limit) return near.third to null
+        if (maxX <= 0 || maxY <= 0) return null to null
+        val v = when { y * 3 < maxY -> R.string.automation_pos_top; y * 3 < maxY * 2 -> R.string.automation_pos_mid; else -> R.string.automation_pos_bottom }
+        val h = when { x * 3 < maxX -> R.string.automation_pos_left; x * 3 < maxX * 2 -> R.string.automation_pos_center; else -> R.string.automation_pos_right }
+        return null to (appContext.getString(v) + appContext.getString(h))
     }
 
     private fun firstLabel(node: SimplifiedUINode): String? =

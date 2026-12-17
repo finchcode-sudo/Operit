@@ -8608,4 +8608,10 @@
     <string name="automation_action_tool">调用 %1$s</string>
     <string name="automation_action_tap_on">点「%1$s」</string>
     <string name="automation_action_long_press_on">长按「%1$s」</string>
+    <string name="automation_pos_top">屏幕上方</string>
+    <string name="automation_pos_mid">屏幕中部</string>
+    <string name="automation_pos_bottom">屏幕下方</string>
+    <string name="automation_pos_left">偏左</string>
+    <string name="automation_pos_center">居中</string>
+    <string name="automation_pos_right">偏右</string>
 </resources>

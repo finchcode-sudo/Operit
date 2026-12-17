@@ -8620,4 +8620,10 @@
     <string name="automation_action_tool">Calling %1$s</string>
     <string name="automation_action_tap_on">Tap “%1$s”</string>
     <string name="automation_action_long_press_on">Long press “%1$s”</string>
+    <string name="automation_pos_top">top </string>
+    <string name="automation_pos_mid">middle </string>
+    <string name="automation_pos_bottom">bottom </string>
+    <string name="automation_pos_left">left</string>
+    <string name="automation_pos_center">center</string>
+    <string name="automation_pos_right">right</string>
 </resources>
