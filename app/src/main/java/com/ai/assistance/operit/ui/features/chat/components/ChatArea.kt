@@ -104,6 +104,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -148,6 +150,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -772,8 +775,24 @@ private fun MessageItem(
     }
 
     val clipboardManager = LocalClipboardManager.current
+    val copyFocusManager = LocalFocusManager.current
+    val copyHostView = LocalView.current
+    // 复制后输入框不要拿焦点、键盘不要弹出
+    fun keepKeyboardClosedAfterCopy() {
+        copyFocusManager.clearFocus()
+        coroutineScope.launch {
+            repeat(3) {
+                delay(150)
+                copyFocusManager.clearFocus()
+                (copyHostView.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                    as? android.view.inputmethod.InputMethodManager)
+                    ?.hideSoftInputFromWindow(copyHostView.windowToken, 0)
+            }
+        }
+    }
     fun copyPlainText() = withPlainText { text ->
         clipboardManager.setText(AnnotatedString(text))
+        keepKeyboardClosedAfterCopy()
         onCopyMessage?.invoke(message)
         Toast.makeText(
             context,
@@ -1427,6 +1446,7 @@ private fun SelectableMessageText(
     onDone: () -> Unit,
 ) {
     val fontSize = MaterialTheme.typography.bodyMedium.fontSize.value
+    val selFocusManager = LocalFocusManager.current
     AndroidView(
         modifier = Modifier.fillMaxWidth(),
         factory = { context ->
@@ -1446,6 +1466,15 @@ private fun SelectableMessageText(
                         override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
                         override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
                         override fun onDestroyActionMode(mode: ActionMode) {
+                            // 复制/关闭工具条后，焦点会落回输入框并弹出键盘：反复收掉
+                            fun closeKeyboard() {
+                                selFocusManager.clearFocus()
+                                (view.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                                    as? android.view.inputmethod.InputMethodManager)
+                                    ?.hideSoftInputFromWindow(view.windowToken, 0)
+                            }
+                            closeKeyboard()
+                            listOf(100L, 300L, 600L).forEach { view.postDelayed({ closeKeyboard() }, it) }
                             view.postDelayed({ if (!view.hasSelection()) onDone() }, 300)
                         }
                     }
