@@ -1,14 +1,16 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import android.util.TypedValue
+import android.widget.TextView
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.viewinterop.AndroidView
 import android.content.Intent
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -712,9 +714,9 @@ private fun MessageItem(
     bubbleAiContentPaddingRight: Float = 12f,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
-    // AI 消息长按只给"复制 / 全选"，其余操作从操作栏的三个竖点进
-    var menuFromLongPress by remember { mutableStateOf(false) }
-    var selectAllInPreview by remember { mutableStateOf(false) }
+    // AI 消息长按后原地变成可划选的文字；非 null 即处于选字状态
+    var selectableText by remember(message.content) { mutableStateOf<String?>(null) }
+    var pressPosition by remember { mutableStateOf(Offset.Zero) }
     var showMessageInfoDialog by remember { mutableStateOf(false) }
     var showHiddenUserMessageDialog by remember { mutableStateOf(false) }
     var showDeleteMessageConfirmDialog by remember { mutableStateOf(false) }
@@ -741,14 +743,13 @@ private fun MessageItem(
             message = message
         )
 
-    fun openMessageMenu(fromLongPress: Boolean) {
+    fun openMessageMenu() {
         pluginMenuItems =
             if (!isHiddenUserMessage) {
                 ChatMessageMenuItemRegistry.createMenuItems(buildPluginMenuItemParams())
             } else {
                 emptyList()
             }
-        menuFromLongPress = fromLongPress
         showContextMenu = true
     }
 
@@ -779,6 +780,12 @@ private fun MessageItem(
         modifier =
         Modifier
             .alpha(if (isHidden) 0f else 1f)
+            // 只记下按下的位置（不消费事件），选字时从这里开始
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    pressPosition = awaitFirstDown(requireUnconsumed = false).position
+                }
+            }
             .then(
                 if (isSelected) {
                     Modifier.background(
@@ -799,13 +806,27 @@ private fun MessageItem(
                 },
                 onLongClick = { 
                     if (!isMultiSelectMode && isActionable) {
-                        openMessageMenu(fromLongPress = true)
+                        if (message.sender == "ai" && !isHiddenUserMessage &&
+                            message.contentStream == null
+                        ) {
+                            withPlainText { selectableText = it }
+                        } else {
+                            openMessageMenu()
+                        }
                     }
                 },
             ),
     ) {
         Column {
-            when (chatStyle) {
+            val selecting = selectableText
+            if (selecting != null) {
+                SelectableMessageText(
+                    text = selecting,
+                    color = aiTextColor,
+                    pressPosition = pressPosition,
+                    onDone = { selectableText = null },
+                )
+            } else when (chatStyle) {
                 ChatStyle.CURSOR -> {
                     CursorStyleChatMessage(
                         message = message,
@@ -882,7 +903,7 @@ private fun MessageItem(
                     },
                     onSpeak = { onSpeakMessage?.invoke(message.content) },
                     onRegenerate = { onRegenerateMessage?.invoke(index) },
-                    onMore = { openMessageMenu(fromLongPress = false) },
+                    onMore = { openMessageMenu() },
                 )
             }
 
@@ -920,30 +941,6 @@ private fun MessageItem(
                 dismissOnClickOutside = true
             )
         ) {
-            if (message.sender == "ai" && menuFromLongPress) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_action_copy)) },
-                    leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)) },
-                    onClick = {
-                        showContextMenu = false
-                        copyPlainText()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_action_select_all)) },
-                    leadingIcon = { Icon(Icons.Default.SelectAll, null, Modifier.size(16.dp)) },
-                    onClick = {
-                        showContextMenu = false
-                        selectAllInPreview = true
-                        copyPreviewContent = MessageCopyContent(
-                            markdownSource = cleanMessageContentForCopy(message.content),
-                            xmlSource = cleanMessageContentForXmlCopy(message.content),
-                        )
-                    },
-                )
-                return@DropdownMenu
-            }
-
             // AI 消息的复制、朗读、重新生成已经在操作栏上
             if (!isHiddenUserMessage && message.sender != "ai") {
                 DropdownMenuItem(
@@ -955,7 +952,6 @@ private fun MessageItem(
                         )
                     },
                     onClick = {
-                        selectAllInPreview = false
                         copyPreviewContent = MessageCopyContent(
                             markdownSource = cleanMessageContentForCopy(message.content),
                             xmlSource = cleanMessageContentForXmlCopy(message.content),
@@ -1352,8 +1348,7 @@ private fun MessageItem(
         copyPreviewContent?.let { previewContent ->
             MessageCopyPreviewBottomSheet(
                 content = previewContent,
-                onDismiss = { copyPreviewContent = null },
-                selectAll = selectAllInPreview
+                onDismiss = { copyPreviewContent = null }
             )
         }
 
@@ -1407,6 +1402,47 @@ private fun AiMessageActionBar(
     }
 }
 
+/**
+ * 用系统 TextView 原地显示消息文字，自带拖动光标和"复制 / 全选"工具条。
+ * 正文平时是画在 Canvas 上的，没法直接划选。
+ */
+@Composable
+private fun SelectableMessageText(
+    text: String,
+    color: Color,
+    pressPosition: Offset,
+    onDone: () -> Unit,
+) {
+    val fontSize = MaterialTheme.typography.bodyMedium.fontSize.value
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AndroidView(
+            modifier = Modifier.fillMaxWidth(),
+            factory = { context ->
+                TextView(context).apply {
+                    val side = (16 * resources.displayMetrics.density).toInt()
+                    setPadding(side, 0, side, 0)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize)
+                    setLineSpacing(0f, 1.3f)
+                    setTextColor(color.toArgb())
+                    this.text = text
+                    setTextIsSelectable(true)
+                    // 布局完成后，选中刚才长按处的词并弹出系统工具条
+                    post {
+                        requestFocus()
+                        performLongClick(
+                            pressPosition.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()),
+                            pressPosition.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat()),
+                        )
+                    }
+                }
+            },
+        )
+        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) {
+            Text(stringResource(R.string.complete))
+        }
+    }
+}
+
 private enum class MessageCopyMode {
     PLAIN_TEXT,
     MARKDOWN_SOURCE,
@@ -1420,7 +1456,6 @@ private const val COPY_PREVIEW_SHEET_HEIGHT_FRACTION = 0.7f
 private fun MessageCopyPreviewBottomSheet(
     content: MessageCopyContent,
     onDismiss: () -> Unit,
-    selectAll: Boolean = false,
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -1499,21 +1534,9 @@ private fun MessageCopyPreviewBottomSheet(
                     CircularProgressIndicator()
                 }
             } else {
-                var fieldValue by remember(displayedText) {
-                    mutableStateOf(
-                        TextFieldValue(
-                            displayedText,
-                            if (selectAll) TextRange(0, displayedText.length) else TextRange.Zero
-                        )
-                    )
-                }
-                val focusRequester = remember { FocusRequester() }
-                LaunchedEffect(Unit) {
-                    if (selectAll) focusRequester.requestFocus()
-                }
                 BasicTextField(
-                    value = fieldValue,
-                    onValueChange = { fieldValue = it },
+                    value = displayedText,
+                    onValueChange = {},
                     readOnly = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = MaterialTheme.colorScheme.onSurface
@@ -1525,7 +1548,6 @@ private fun MessageCopyPreviewBottomSheet(
                         .weight(1f, fill = false)
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
-                        .focusRequester(focusRequester)
                 )
             }
             Row(
