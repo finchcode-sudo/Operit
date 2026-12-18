@@ -531,7 +531,7 @@ private fun extractParamPayloadsForSize(params: String): List<String> {
 private fun buildParamsHeadPreview(params: String, maxChars: Int = 120): String {
     val firstParamRegex = "<param.*?>([^<]*)<\\/param>".toRegex()
     val matched = firstParamRegex.find(params)?.groupValues?.get(1)?.trim()
-    val cleaned = (matched?.takeIf { it.isNotEmpty() } ?: params)
+    val cleaned = unescapeXmlForDisplay(matched?.takeIf { it.isNotEmpty() } ?: params)
         .replace("\n", " ")
         .trim()
     return if (cleaned.length <= maxChars) cleaned else cleaned.take(maxChars) + "..."
