@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -880,6 +881,22 @@ private fun UnifiedCanvasRenderer(
             )
         }
         val textLayoutInstructions = layoutResult.instructions.filterIsInstance<DrawInstruction.TextLayout>()
+        // 登记给消息级划选：长按时按位置找字、画高亮
+        val messageSelection = LocalMessageTextSelection.current
+        val selectionBlockId = remember { Any() }
+        val canvasCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        val selectionPaint = remember { android.graphics.Paint().apply { style = android.graphics.Paint.Style.FILL } }
+        val selectionPath = remember { android.graphics.Path() }
+        DisposableEffect(messageSelection, layoutResult) {
+            messageSelection?.register(
+                selectionBlockId,
+                MessageTextSelection.Block(
+                    coordinates = { canvasCoordinates[0] },
+                    layouts = layoutResult.instructions.filterIsInstance<DrawInstruction.TextLayout>(),
+                ),
+            )
+            onDispose { messageSelection?.unregister(selectionBlockId) }
+        }
         val textLayoutLengths =
             remember(layoutResult.instructions) {
                 textLayoutInstructions.map { instruction ->
@@ -981,7 +998,7 @@ private fun UnifiedCanvasRenderer(
             }
         ) {
             Canvas(
-                modifier = canvasModifier.pointerInput(layoutResult.instructions, onLinkClick) {
+                modifier = canvasModifier.onGloballyPositioned { canvasCoordinates[0] = it }.pointerInput(layoutResult.instructions, onLinkClick) {
                     awaitEachGesture {
                         val down = awaitPointerEvent(PointerEventPass.Initial).changes.first()
                         val downTime = System.currentTimeMillis()
@@ -1037,6 +1054,7 @@ private fun UnifiedCanvasRenderer(
 
                     // 只绘制在可见区域内的指令
                     var textLayoutStartOffset = 0
+                    var textLayoutIndex = 0
                     layoutResult.instructions.forEach { instruction ->
                         when (instruction) {
                             is DrawInstruction.Text -> {
@@ -1069,6 +1087,7 @@ private fun UnifiedCanvasRenderer(
                                 }
                             }
                             is DrawInstruction.TextLayout -> {
+                                val thisLayoutIndex = textLayoutIndex++
                                 val layoutLength = instruction.layout.text.length
                                 val layoutStartOffset = textLayoutStartOffset
                                 val layoutEndOffset = layoutStartOffset + layoutLength
@@ -1172,6 +1191,17 @@ private fun UnifiedCanvasRenderer(
                                             canvas.nativeCanvas.restore()
                                         }
                                     } else if (shouldDrawFully) {
+                                        val selectedRange = messageSelection?.rangeFor(selectionBlockId, thisLayoutIndex)
+                                        if (selectedRange != null) {
+                                            selectionPaint.color = primaryColor.copy(alpha = 0.3f).toArgb()
+                                            selectionPath.reset()
+                                            instruction.layout.getSelectionPath(
+                                                selectedRange.first,
+                                                selectedRange.last + 1,
+                                                selectionPath,
+                                            )
+                                            canvas.nativeCanvas.drawPath(selectionPath, selectionPaint)
+                                        }
                                         drawInlineCodeBackgrounds(instruction.layout, canvas.nativeCanvas)
                                         instruction.layout.draw(canvas.nativeCanvas)
                                     }

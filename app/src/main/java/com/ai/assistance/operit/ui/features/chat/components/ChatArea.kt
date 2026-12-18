@@ -81,6 +81,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -137,6 +139,8 @@ import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemParams
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemRegistry
 import com.ai.assistance.operit.ui.common.composedsl.ToolPkgComposeDslDialogHost
 import com.ai.assistance.operit.ui.common.icons.MaterialIconNameResolver
+import com.ai.assistance.operit.ui.common.markdown.LocalMessageTextSelection
+import com.ai.assistance.operit.ui.common.markdown.MessageTextSelection
 import com.ai.assistance.operit.ui.common.markdown.markdownToPlainTextForCopy
 import com.ai.assistance.operit.ui.features.chat.components.style.cursor.CursorStyleChatMessage
 import com.ai.assistance.operit.ui.features.chat.components.style.bubble.BubbleImageStyleConfig
@@ -724,7 +728,8 @@ private fun MessageItem(
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
     // AI 消息长按后原地变成可划选的文字；非 null 即处于选字状态
-    var selectableText by remember(message.content) { mutableStateOf<String?>(null) }
+    val textSelection = remember { MessageTextSelection() }
+    DisposableEffect(Unit) { onDispose { textSelection.clear() } }
     var pressPosition by remember { mutableStateOf(Offset.Zero) }
     var showMessageInfoDialog by remember { mutableStateOf(false) }
     var showHiddenUserMessageDialog by remember { mutableStateOf(false) }
@@ -805,6 +810,7 @@ private fun MessageItem(
         modifier =
         Modifier
             .alpha(if (isHidden) 0f else 1f)
+            .onGloballyPositioned { textSelection.ownerCoordinates = it }
             // 只记下按下的位置（不消费事件），选字时从这里开始
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -819,13 +825,14 @@ private fun MessageItem(
                     )
                 } else Modifier
             )
-            // 选字时不能挂长按手势，否则它会抢走文字框的触摸
             .then(
-                if (selectableText != null) Modifier else Modifier.combinedClickable(
+                Modifier.combinedClickable(
                 interactionSource = messageInteractionSource,
                 indication = null,
                 onClick = {
-                    if (isMultiSelectMode && isActionable) {
+                    if (textSelection.active) {
+                        textSelection.clear()
+                    } else if (isMultiSelectMode && isActionable) {
                         onToggleSelection?.invoke()
                     } else if (!isMultiSelectMode && enableDialogs && isHiddenUserMessage) {
                         showHiddenUserMessageDialog = true
@@ -836,10 +843,9 @@ private fun MessageItem(
                         if (message.sender == "ai" && !isHiddenUserMessage &&
                             message.contentStream == null
                         ) {
-                            withPlainText {
-                                // 去掉没闭合的残缺工具标签
-                                selectableText =
-                                    it.replace(Regex("<tool[\\w]*\\b[^>]*>[\\s\\S]*$"), "").trimEnd()
+                            // 在原消息上直接划选；按在非文字处（卡片等）就走原来的菜单
+                            if (!textSelection.begin(pressPosition)) {
+                                openMessageMenu()
                             }
                         } else {
                             openMessageMenu()
@@ -849,16 +855,9 @@ private fun MessageItem(
             )
             ),
     ) {
+        CompositionLocalProvider(LocalMessageTextSelection provides textSelection) {
         Column {
-            val selecting = selectableText
-            if (selecting != null) {
-                SelectableMessageText(
-                    text = selecting,
-                    color = aiTextColor,
-                    pressPosition = pressPosition,
-                    onDone = { selectableText = null },
-                )
-            } else when (chatStyle) {
+            when (chatStyle) {
                 ChatStyle.CURSOR -> {
                     CursorStyleChatMessage(
                         message = message,
@@ -959,6 +958,31 @@ private fun MessageItem(
                     },
                 )
             }
+        }
+
+        MessageSelectionOverlay(
+            selection = textSelection,
+            onCopy = {
+                clipboardManager.setText(AnnotatedString(textSelection.selectedText()))
+                textSelection.clear()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.message_copied_to_clipboard),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onShare = {
+                val text = textSelection.selectedText()
+                textSelection.clear()
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                context.startActivity(
+                    Intent.createChooser(send, null)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            },
+        )
         }
 
         DropdownMenu(
