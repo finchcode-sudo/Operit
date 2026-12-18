@@ -776,6 +776,14 @@ class ChatHistoryDelegate(
             } else {
                 AppLogger.d(TAG, "无现有AI消息且开场白为空，无需操作")
             }
+
+            // 新建会话时开场白可能在界面加载消息之后才写入数据库，
+            // 这时数据库里有、内存里没有，界面就是空白。以数据库为准补上
+            if (chatId == _currentChatId.value &&
+                _chatHistory.value.map { it.timestamp } != currentMessages.map { it.timestamp }
+            ) {
+                setCurrentChatMessagesInMemory(currentMessages.toList())
+            }
         }
         
         AppLogger.d(TAG, "开场白同步完成，聊天ID: $chatId")
