@@ -137,9 +137,13 @@ fun UserMessageComposable(
             else -> textColor
         }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = if (isHiddenPlaceholder) 0.dp else 4.dp)) {
+    // 像 Claude 那样：用户消息靠右、气泡随文字宽度、没有标题
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = if (isHiddenPlaceholder) 0.dp else 4.dp),
+        horizontalAlignment = if (isHiddenPlaceholder) Alignment.Start else Alignment.End,
+    ) {
         // Display reply info above attachments if present
         replyInfo?.let { reply ->
             Surface(
@@ -181,7 +185,7 @@ fun UserMessageComposable(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.Start,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Display image links as tags
@@ -238,6 +242,8 @@ fun UserMessageComposable(
             !isHiddenPlaceholder && !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
 
         // Message bubble
+        val bubbleShape =
+            if (isHiddenPlaceholder) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp)
         Card(
             modifier =
             Modifier
@@ -245,12 +251,12 @@ fun UserMessageComposable(
                     if (isHiddenPlaceholder) {
                         Modifier.widthIn(max = 320.dp)
                     } else {
-                        Modifier.fillMaxWidth()
+                        Modifier.widthIn(max = 300.dp)
                     }
                 )
                 .waterGlass(
                     enabled = waterGlassEnabled,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = bubbleShape,
                     containerColor = effectiveBackgroundColor,
                     shadowElevation = 10.dp,
                     borderWidth = 0.7.dp,
@@ -258,7 +264,7 @@ fun UserMessageComposable(
                 )
                 .liquidGlass(
                     enabled = liquidGlassEnabled,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = bubbleShape,
                     containerColor = effectiveBackgroundColor,
                     shadowElevation = 10.dp,
                     borderWidth = 0.28.dp,
@@ -274,15 +280,15 @@ fun UserMessageComposable(
                         effectiveBackgroundColor
                     },
             ),
-            shape = RoundedCornerShape(8.dp)
+            shape = bubbleShape
         ) {
             Column(modifier = Modifier
-                .fillMaxWidth()
+                .then(if (isHiddenPlaceholder) Modifier.fillMaxWidth() else Modifier)
                 .padding(
                     start = 16.dp,
-                    top = if (isHiddenPlaceholder) 0.dp else 16.dp,
+                    top = if (isHiddenPlaceholder) 0.dp else 12.dp,
                     end = 16.dp,
-                    bottom = if (isHiddenPlaceholder) 0.dp else 16.dp,
+                    bottom = if (isHiddenPlaceholder) 0.dp else 12.dp,
                 )) {
                 if (isHiddenPlaceholder) {
                     HiddenUserMessagePlaceholderContent(
@@ -290,22 +296,20 @@ fun UserMessageComposable(
                         subtitleColor = effectiveTextColor.copy(alpha = 0.72f),
                     )
                 } else {
-                    // 用户消息标题
-                    Text(
-                        text = if (!proxySenderName.isNullOrBlank()) {
-                            "Prompt by $proxySenderName"
-                        } else {
-                            "Prompt"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = effectiveTextColor.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
+                    // 代发消息才显示来源，普通消息不要标题
+                    if (!proxySenderName.isNullOrBlank()) {
+                        Text(
+                            text = "Prompt by $proxySenderName",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = effectiveTextColor.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
 
                     Text(
                         text = textContent,
                         color = effectiveTextColor,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyLarge
                     )
                 }
             }
