@@ -25,6 +25,10 @@ class StandardTerminalCommandExecutor(private val context: Context) {
         // 用于将会话名称映射到会话ID
         private val sessionNameToIdMap = ConcurrentHashMap<String, String>()
         private const val COMMAND_CANCEL_SETTLE_TIMEOUT_MS = 3_000L
+        // AI 默认终端（super_admin_default_session[_聊天id]）直接用终端页里的 Local 标签，
+        // 这样 AI 敲的命令和输出都能在终端页里看到
+        private const val AI_DEFAULT_SESSION_PREFIX = "super_admin_default_session"
+        private const val VISIBLE_SESSION_TITLE = "Local"
     }
 
 
@@ -43,6 +47,25 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                 }
 
                 val terminal = Terminal.getInstance(context)
+
+                if (sessionName.startsWith(AI_DEFAULT_SESSION_PREFIX)) {
+                    val sessions = terminal.terminalState.value.sessions
+                    val visible =
+                        sessions.firstOrNull { it.title == VISIBLE_SESSION_TITLE } ?: sessions.firstOrNull()
+                    val visibleId = visible?.id ?: terminal.createSession(VISIBLE_SESSION_TITLE)
+                    sessionNameToIdMap[sessionName] = visibleId
+                    // 把终端页切到这个标签，用户一打开就能看到
+                    terminal.switchToSession(visibleId)
+                    return@runBlocking ToolResult(
+                        toolName = tool.name,
+                        success = true,
+                        result = TerminalSessionCreationResultData(
+                            sessionId = visibleId,
+                            sessionName = sessionName,
+                            isNewSession = visible == null
+                        )
+                    )
+                }
 
                 // 修正：直接检查 Terminal 单例中是否已存在同名会话，而不是依赖本地缓存
                 val existingSession = terminal.terminalState.value.sessions.find { it.title == sessionName }
