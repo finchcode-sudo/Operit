@@ -727,6 +727,7 @@ private fun MessageItem(
     bubbleAiContentPaddingRight: Float = 12f,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
+    var showUserQuickMenu by remember { mutableStateOf(false) }
     // AI 消息长按后原地变成可划选的文字；非 null 即处于选字状态
     val textSelection = remember { MessageTextSelection() }
     DisposableEffect(Unit) { onDispose { textSelection.clear() } }
@@ -764,7 +765,12 @@ private fun MessageItem(
             } else {
                 emptyList()
             }
-        showContextMenu = true
+        if (message.sender == "user" && !isHiddenUserMessage) {
+            // 用户消息先弹 Claude 那样的简洁菜单，“更多”里才是完整菜单
+            showUserQuickMenu = true
+        } else {
+            showContextMenu = true
+        }
     }
 
     fun withPlainText(action: (String) -> Unit) {
@@ -983,6 +989,38 @@ private fun MessageItem(
                 )
             },
         )
+        }
+
+        if (showUserQuickMenu) {
+            UserMessageQuickMenu(
+                timeText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp)),
+                onDismiss = { showUserQuickMenu = false },
+                onCopy = {
+                    showUserQuickMenu = false
+                    clipboardManager.setText(AnnotatedString(cleanMessageContentForCopy(message.content)))
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.message_copied_to_clipboard),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    keepKeyboardClosedAfterCopy()
+                },
+                onSelectText = {
+                    showUserQuickMenu = false
+                    copyPreviewContent = MessageCopyContent(
+                        markdownSource = cleanMessageContentForCopy(message.content),
+                        xmlSource = cleanMessageContentForXmlCopy(message.content),
+                    )
+                },
+                onEdit = {
+                    showUserQuickMenu = false
+                    onSelectMessageToEdit?.invoke(index, message, "user")
+                },
+                onMore = {
+                    showUserQuickMenu = false
+                    showContextMenu = true
+                },
+            )
         }
 
         DropdownMenu(
