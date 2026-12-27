@@ -12,31 +12,28 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 把 AI 的工具调用和结果以注释行的形式打印到终端页的 Local 标签：
- *   ~ $ # ▶ delete_file /storage/...
- *   ~ $ # ✓ Successfully deleted ...
- * 终端类工具本身就在 Local 标签里跑，不重复打印。
- * 只在终端没在跑命令、也不在交互输入时才写入，避免干扰正在运行的程序。
+ * 把 AI 的工具调用(A)和结果(B)像对话一样打印到终端页的 Local 标签：
+ *   A delete_file /storage/...        （AI 的输入）
+ *   B Successfully deleted ...        （工具输出）
+ * 直接写入终端显示，终端类工具本身就在 Local 标签里跑，不重复打印。
  */
 class TerminalMirrorHook(context: Context) : AIToolHook {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val busy = AtomicBoolean(false)
 
     override fun onToolExecutionStarted(tool: AITool) {
         if (skip(tool.name)) return
-        val firstParam = tool.parameters.firstOrNull()?.value.orEmpty()
-        write("▶ ${tool.name} ${oneLine(firstParam, 120)}".trim())
+        val params = tool.parameters.joinToString(" ") { oneLine(it.value, 120) }.trim()
+        write("\u001b[1;36mA\u001b[0m \u001b[36m${tool.name} ${oneLine(params, 200)}\u001b[0m".trimEnd())
     }
 
     override fun onToolExecutionResult(tool: AITool, result: ToolResult) {
         if (skip(tool.name)) return
-        val text = if (result.success) {
-            "✓ " + oneLine(result.result.toString(), 200)
-        } else {
-            "✗ " + oneLine(result.error ?: result.result.toString(), 200)
-        }
-        write(text)
+        val ok = result.success
+        val body = if (ok) result.result.toString() else (result.error ?: result.result.toString())
+        val color = if (ok) "32" else "31"
+        write("\u001b[1;${color}mB\u001b[0m \u001b[${color}m${multiLine(body, 1200, 20)}\u001b[0m")
     }
 
     private fun skip(name: String): Boolean {
@@ -53,18 +50,23 @@ class TerminalMirrorHook(context: Context) : AIToolHook {
         return if (flat.length > max) flat.take(max) + "…" else flat
     }
 
+    private fun multiLine(text: String, maxChars: Int, maxLines: Int): String {
+        val clean = text.replace("\r", "").filter { it == '\n' || (it >= ' ' && it != '\u007f') }.trim()
+        val lines = clean.lines()
+        var out = lines.take(maxLines).joinToString("\r\n  ")
+        if (out.length > maxChars) out = out.take(maxChars) + "…"
+        else if (lines.size > maxLines) out += "…"
+        return out
+    }
+
     private fun write(line: String) {
         scope.launch {
             try {
                 val terminal = Terminal.getInstance(appContext)
-                val sessions = terminal.terminalState.value.sessions
-                val session = sessions.firstOrNull { it.title == "Local" } ?: return@launch
-                if (session.initState != com.ai.assistance.operit.terminal.data.SessionInitState.READY) return@launch
-                if (session.isInteractiveMode || session.isWaitingForInteractiveInput) return@launch
-                if (session.currentExecutingCommand?.isExecuting == true) return@launch
-                if (session.commandQueue.isNotEmpty()) return@launch
-                // 以 # 开头的一行，shell 只回显、不执行
-                terminal.sendInput(session.id, "# $line\r")
+                val session = terminal.terminalState.value.sessions.firstOrNull { it.title == "Local" } ?: return@launch
+                if (session.isFullscreen) return@launch
+                // 直接写入终端显示，不经过 pty，不会被 shell 回显或执行
+                session.ansiParser.parse("\r\n$line\r\n")
             } catch (e: Exception) {
                 AppLogger.w("TerminalMirrorHook", "写入终端失败", e)
             }
