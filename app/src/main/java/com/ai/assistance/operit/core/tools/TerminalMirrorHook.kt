@@ -62,17 +62,77 @@ class TerminalMirrorHook(context: Context) : AIToolHook {
         return out
     }
 
+    private val history = ArrayDeque<String>()
+    private var lastParser: Any? = null
+    private val historyFile by lazy { java.io.File(appContext.filesDir, "terminal_mirror.log") }
+
+    init {
+        runCatching {
+            if (historyFile.exists()) {
+                historyFile.readLines().takeLast(MAX_HISTORY).forEach { history.addLast(it.replace('\u0001', '\n')) }
+            }
+        }
+        // 终端被重建（重进聊天、重启应用）后，把之前的 A/B 记录补回显示
+        scope.launch {
+            try {
+                Terminal.getInstance(appContext).terminalState.collect { state ->
+                    val session = state.sessions.firstOrNull { it.title == "Local" } ?: return@collect
+                    if (session.initState != com.ai.assistance.operit.terminal.data.SessionInitState.READY) return@collect
+                    ensureReplayed(session)
+                }
+            } catch (e: Exception) {
+                AppLogger.w("TerminalMirrorHook", "监听终端失败", e)
+            }
+        }
+    }
+
+    private fun ensureReplayed(session: com.ai.assistance.operit.terminal.data.TerminalSessionData) {
+        synchronized(history) {
+            val parser = session.ansiParser
+            if (lastParser === parser) return
+            lastParser = parser
+            if (history.isNotEmpty()) {
+                parser.parse(history.joinToString("") { "\r\n$it\r\n" })
+            }
+        }
+    }
+
+    private fun remember(line: String) {
+        synchronized(history) {
+            history.addLast(line)
+            while (history.size > MAX_HISTORY) history.removeFirst()
+            runCatching { historyFile.writeText(history.joinToString("\n") { it.replace('\n', '\u0001') }) }
+        }
+    }
+
     private fun write(line: String) {
         scope.launch {
             try {
                 val terminal = Terminal.getInstance(appContext)
                 val session = terminal.terminalState.value.sessions.firstOrNull { it.title == "Local" } ?: return@launch
-                if (session.isFullscreen) return@launch
-                // 直接写入终端显示，不经过 pty，不会被 shell 回显或执行
-                session.ansiParser.parse("\r\n$line\r\n")
+                if (session.isFullscreen || session.initState != com.ai.assistance.operit.terminal.data.SessionInitState.READY) {
+                    remember(line)
+                    return@launch
+                }
+                synchronized(history) {
+                    if (lastParser !== session.ansiParser) {
+                        // 新的终端显示：先把之前的历史补回
+                        lastParser = session.ansiParser
+                        if (history.isNotEmpty()) {
+                            session.ansiParser.parse(history.joinToString("") { "\r\n$it\r\n" })
+                        }
+                    }
+                    // 直接写入终端显示，不经过 pty，不会被 shell 回显或执行
+                    session.ansiParser.parse("\r\n$line\r\n")
+                }
+                remember(line)
             } catch (e: Exception) {
                 AppLogger.w("TerminalMirrorHook", "写入终端失败", e)
             }
         }
+    }
+
+    companion object {
+        private const val MAX_HISTORY = 200
     }
 }
