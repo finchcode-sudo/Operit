@@ -24,7 +24,10 @@ class TerminalMirrorHook(context: Context) : AIToolHook {
 
     override fun onToolExecutionStarted(tool: AITool) {
         if (skip(tool.name)) return
-        val params = tool.parameters.joinToString(" ") { oneLine(it.value, 120) }.trim()
+        val keys = listOf("path", "file_path", "url", "command", "query", "package_name", "text", "name")
+        val key = tool.parameters.firstOrNull { p -> p.name.lowercase() in keys && p.value.isNotBlank() }
+            ?: tool.parameters.firstOrNull { it.value.isNotBlank() }
+        val params = key?.value.orEmpty()
         write("\u001b[1;36mA\u001b[0m \u001b[36m${tool.name} ${oneLine(params, 200)}\u001b[0m".trimEnd())
     }
 
