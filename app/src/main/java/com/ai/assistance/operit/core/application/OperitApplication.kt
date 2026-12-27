@@ -105,6 +105,25 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
     // 懒加载数据库实例
     private val database by lazy { AppDatabase.getDatabase(this) }
 
+    /**
+     * OkHttp 创建默认 SSL 时需要 BKS 密钥库。个别情况下系统 "BC" 提供者丢失或不完整，
+     * 会直接崩溃（BKS not found）。这里检测一下，缺失就用自带的 BouncyCastle 补上。
+     */
+    private fun ensureBksKeyStoreAvailable() {
+        try {
+            java.security.KeyStore.getInstance("BKS")
+            return
+        } catch (_: Throwable) {
+        }
+        try {
+            java.security.Security.removeProvider("BC")
+            java.security.Security.addProvider(org.bouncycastle.jce.provider.BouncyCastleProvider())
+            java.security.KeyStore.getInstance("BKS")
+        } catch (e: Throwable) {
+            AppLogger.e(TAG, "补装 BKS 密钥库失败", e)
+        }
+    }
+
     private fun configureOpenMpEnvironment() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -117,6 +136,7 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
 
     override fun onCreate() {
         super.onCreate()
+        ensureBksKeyStoreAvailable()
         val startTime = System.currentTimeMillis()
         appStartupTimeMs = startTime
         instance = this
@@ -151,6 +171,7 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
 
     private fun initializeMainApplicationLocked() {
         val startTime = System.currentTimeMillis()
+        ensureBksKeyStoreAvailable()
 
         configureOpenMpEnvironment()
 
