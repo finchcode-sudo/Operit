@@ -57,6 +57,7 @@ class AIToolHandler private constructor(private val context: Context) {
                     toolPermissionSystem.getOperationDescription(tool)
                 }
         )
+        toolHooks.add(TerminalMirrorHook(context))
     }
 
     /** Get the tool permission system for UI use */
