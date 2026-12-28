@@ -532,6 +532,14 @@ class ChatHistoryDelegate(
 
     init {
         initialize()
+        if (selectionMode == ChatSelectionMode.FOLLOW_GLOBAL) {
+            // 终端里的 A/B 记录跟着当前聊天走
+            coroutineScope.launch {
+                _currentChatId.collect {
+                    com.ai.assistance.operit.core.tools.TerminalMirrorHook.onChatChanged(it)
+                }
+            }
+        }
     }
 
     private fun initialize() {

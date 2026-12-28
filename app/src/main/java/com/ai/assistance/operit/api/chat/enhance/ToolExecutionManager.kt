@@ -684,6 +684,31 @@ object ToolExecutionManager {
         callerChatId: String? = null,
         callerCardId: String? = null,
         subtaskExecution: SubtaskExecutionState? = null,
+    ): ToolExecutionBatch {
+        // 标记"AI 正在调用工具"，终端镜像只显示 AI 发起的调用，不显示插件/后台的
+        com.ai.assistance.operit.core.tools.TerminalMirrorHook.aiCalls.incrementAndGet()
+        callerChatId?.takeIf { it.isNotBlank() }?.let { com.ai.assistance.operit.core.tools.TerminalMirrorHook.aiChatId = it }
+        try {
+            return executeInvocationsInternal(
+                invocations, context, toolHandler, packageManager, collector,
+                toolExposureMode, callerName, callerChatId, callerCardId, subtaskExecution
+            )
+        } finally {
+            com.ai.assistance.operit.core.tools.TerminalMirrorHook.aiCalls.decrementAndGet()
+        }
+    }
+
+    private suspend fun executeInvocationsInternal(
+        invocations: List<ToolInvocation>,
+        context: Context,
+        toolHandler: AIToolHandler,
+        packageManager: PackageManager,
+        collector: StreamCollector<String>,
+        toolExposureMode: ToolExposureMode,
+        callerName: String?,
+        callerChatId: String?,
+        callerCardId: String?,
+        subtaskExecution: SubtaskExecutionState?,
     ): ToolExecutionBatch = coroutineScope {
         val orderedResults = OrderedToolResults(invocations.size) { markup ->
             collector.emit(ensureOwnLine(markup))

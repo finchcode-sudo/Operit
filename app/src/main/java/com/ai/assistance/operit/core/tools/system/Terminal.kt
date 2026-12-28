@@ -36,6 +36,9 @@ class Terminal private constructor(private val context: Context) {
         @Volatile
         private var INSTANCE: Terminal? = null
 
+        /** 只看终端是否已经创建，不会触发初始化 */
+        fun peekInstance(): Terminal? = INSTANCE
+
         fun getInstance(context: Context): Terminal {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Terminal(context.applicationContext).also { INSTANCE = it }
