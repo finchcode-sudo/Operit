@@ -72,10 +72,20 @@ class TerminalMirrorHook(context: Context) : AIToolHook {
                 historyFile.readLines().takeLast(MAX_HISTORY).forEach { history.addLast(it.replace('\u0001', '\n')) }
             }
         }
-        // 终端被重建（重进聊天、重启应用）后，把之前的 A/B 记录补回显示
+    }
+
+    private var observing = false
+
+    /**
+     * 第一次真正要写终端时才去碰 Terminal：终端初始化会短暂替换系统的 BC 安全提供者，
+     * 如果在应用启动时就初始化，会和主线程创建 OkHttpClient 撞上，导致 BKS not found 崩溃。
+     */
+    private fun startObserving(terminal: Terminal) {
+        if (observing) return
+        observing = true
         scope.launch {
             try {
-                Terminal.getInstance(appContext).terminalState.collect { state ->
+                terminal.terminalState.collect { state ->
                     val session = state.sessions.firstOrNull { it.title == "Local" } ?: return@collect
                     if (session.initState != com.ai.assistance.operit.terminal.data.SessionInitState.READY) return@collect
                     ensureReplayed(session)
@@ -109,6 +119,7 @@ class TerminalMirrorHook(context: Context) : AIToolHook {
         scope.launch {
             try {
                 val terminal = Terminal.getInstance(appContext)
+                startObserving(terminal)
                 val session = terminal.terminalState.value.sessions.firstOrNull { it.title == "Local" } ?: return@launch
                 if (session.isFullscreen || session.initState != com.ai.assistance.operit.terminal.data.SessionInitState.READY) {
                     remember(line)
