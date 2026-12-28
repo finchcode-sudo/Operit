@@ -70,13 +70,15 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val isMermaid = language.equals("mermaid", ignoreCase = true)
 
     // 检测是否为HTML代码
-    val isHtml = language.equals("html", ignoreCase = true) || language.equals("htm", ignoreCase = true)
+    val isSvg = language.equals("svg", ignoreCase = true)
+    val isHtml = language.equals("html", ignoreCase = true) || language.equals("htm", ignoreCase = true) || isSvg
 
     // Mermaid渲染状态
     var showRenderedMermaid by remember { mutableStateOf(false) }
 
     // HTML预览状态
-    var showRenderedHtml by remember { mutableStateOf(false) }
+    // SVG 在流式输出结束后默认直接显示成图，可点按钮切回源码
+    var showRenderedHtml by remember(preferStreamingBody) { mutableStateOf(isSvg && !preferStreamingBody) }
 
     var showFullscreenPreview by remember { mutableStateOf(false) }
     var fullscreenPreviewType by remember { mutableStateOf<CodeBlockPreviewType?>(null) }
@@ -684,7 +686,18 @@ fun MermaidRenderer(code: String, modifier: Modifier = Modifier) {
 fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
 
-    val htmlContent = remember(code) { code.trim() }
+    val htmlContent = remember(code) {
+        val trimmed = code.trim()
+        if (trimmed.startsWith("<svg", ignoreCase = true) || trimmed.startsWith("<?xml", ignoreCase = true)) {
+            // 裸 SVG：包一层页面，让它按宽度自适应并居中
+            "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+                "<style>html,body{margin:0;padding:0;background:#fff}" +
+                "body{display:flex;justify-content:center;align-items:center}" +
+                "svg{max-width:100%;height:auto}</style></head><body>$trimmed</body></html>"
+        } else {
+            trimmed
+        }
+    }
 
     val webView = remember {
         WebView(context).apply {
